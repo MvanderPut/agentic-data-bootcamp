@@ -1,3 +1,9 @@
-# Solution 05: Integrate it
+# Solution 05: AI-assisted database engineering
 
-Follow the participant [lab guide](../labs/05-integrate/README.md).
+**[Home](../Readme.md)** - [Previous Solution](solution-04.md) - [Next Solution](solution-06.md)
+
+Follow the [participant guide](../labs/05-db-ai-engineering/docs/participant-guide.md). Each track's
+last script is its proof: `sql/03-optimize-and-prove.sql` reports `PASS`, `postgresql/02-what-if-index.sql`
+compares candidate indexes, and `cosmosdb/measure.py` compares request units and checks the rows.
+Organizers prepare and run the lab with the
+[facilitator guide](../labs/05-db-ai-engineering/docs/facilitator-guide.md).

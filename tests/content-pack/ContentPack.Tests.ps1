@@ -1,241 +1,90 @@
 BeforeAll {
-    $script:Check = Join-Path $PSScriptRoot 'Test-ContentPack.ps1'
-
-    $script:Labs = (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Labs.psd1')).Labs
-
-    function Write-PackFile([string]$Root, [string]$Path, [string]$Text) {
-        $full = Join-Path $Root $Path
-        New-Item -ItemType Directory -Force (Split-Path $full) | Out-Null
-        Set-Content -LiteralPath $full -Value $Text -Encoding utf8
+    $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
+    $script:Labs = @(
+        @{ N = '00'; Folder = $null }
+        @{ N = '01'; Folder = 'labs/01-foundations' }
+        @{ N = '02'; Folder = 'labs/02-agentic-ai-for-analysts' }
+        @{ N = '03'; Folder = 'labs/03-zava-lakehouse' }
+        @{ N = '04'; Folder = 'labs/04-placeholder' }
+        @{ N = '05'; Folder = 'labs/05-db-ai-engineering' }
+        @{ N = '06'; Folder = 'labs/06-cosmosdb-agentic-ai' }
+    )
+    function Get-Markdown {
+        Get-ChildItem -Path $script:Root -Recurse -File -Filter '*.md' -Force |
+            Where-Object { $_.FullName -notmatch '[\\/](\.git|node_modules)[\\/]' }
     }
-
-    function New-ValidPack {
-        $root = Join-Path $TestDrive ([guid]::NewGuid())
-        New-Item -ItemType Directory $root | Out-Null
-        $overview = "# Bootcamp`n`n" + (($script:Labs | ForEach-Object {
-            "[$($_.Name)](challenges/challenge-$($_.N).md)"
-        }) -join "`n")
-        Write-PackFile $root 'Readme.md' $overview
-        Write-PackFile $root 'AGENTS.md' '# Agents'
-        Write-PackFile $root 'GLOSSARY.md' '# Glossary'
-        Write-PackFile $root 'docs/agents/domain.md' '# Domain'
-        Write-PackFile $root 'tests/content-pack/x.ps1' '#'
-        Write-PackFile $root 'labautomation/lab-defaults.json' (@{
-            contentPreparation = @{ studentZipExclusions = @('docs', 'AGENTS.md', 'GLOSSARY.md', 'tests') }
-        } | ConvertTo-Json -Depth 5)
-        foreach ($lab in $script:Labs) {
-            Write-PackFile $root "challenges/challenge-$($lab.N).md" "# Challenge $($lab.N): $($lab.Name)`n`n[Lab guide](../labs/$($lab.Dir)/README.md)"
-            Write-PackFile $root "walkthrough/solution-$($lab.N).md" "# Solution $($lab.N): $($lab.Name)`n`nFollow the participant [lab guide](../labs/$($lab.Dir)/README.md)."
-            Write-PackFile $root "labs/$($lab.Dir)/README.md" @"
-# Lab $($lab.N): $($lab.Name)
-
-## Prerequisites
-
-- Access to the participant environment.
-
-## Follow-along (40-45 minutes)
-
-1. Step.
-
-## Checkpoints
-
-- Checkpoint.
-
-## Troubleshooting
-
-- Fix.
-"@
-        }
-        Write-PackFile $root 'labs/01-build-basic/assets/products.md' 'Product catalog'
-        Write-PackFile $root 'labs/01-build-basic/assets/store-policies.md' 'Store policy'
-        Write-PackFile $root 'labs/02-build-advanced/lab.ps1' '# Participant script'
-        foreach ($file in 'lab.ps1', 'SOURCE-LICENSE.txt', 'dataset/support-golden-v2.jsonl', 'knowledge/support-policy.txt',
-            'knowledge/KB-BIL-003_invoice-doesnt-match-plan-discrepancies-and-refunds.md',
-            'knowledge/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md', 'optional/foundry-evals.yml') {
-            Write-PackFile $root "labs/03-evaluate/$file" 'Lab asset'
-        }
-        $root
-    }
-
-    function Invoke-Check([string]$Root) { & $script:Check -Root $Root }
+    function Get-Text([string]$Relative) { Get-Content -Raw -LiteralPath (Join-Path $script:Root $Relative) }
+    function Remove-CodeBlock([string]$Text) { [regex]::Replace($Text, '(?ms)^\s*```.*?^\s*```', '') }
 }
 
-Describe 'Content pack structural check' {
-    It 'accepts a pack with six ordered labs, complete guides and a clean Student ZIP' {
-        Invoke-Check (New-ValidPack) | Should -BeNullOrEmpty
+Describe 'Content pack' {
+    It 'has the console pages MicroHack discovers, for Labs 00 to 06 in order' {
+        $readme = Get-Text 'Readme.md'
+        foreach ($lab in $script:Labs) {
+            Join-Path $script:Root "challenges/challenge-$($lab.N).md" | Should -Exist
+            Join-Path $script:Root "walkthrough/solution-$($lab.N).md" | Should -Exist
+            (Get-Text "challenges/challenge-$($lab.N).md") | Should -Match "^# Challenge $($lab.N): Lab $($lab.N) - "
+            $readme | Should -Match ([regex]::Escape("(challenges/challenge-$($lab.N).md)"))
+            if ($lab.Folder) {
+                Join-Path $script:Root $lab.Folder | Should -Exist
+                (Get-Text "challenges/challenge-$($lab.N).md") | Should -Match ([regex]::Escape("../$($lab.Folder)/"))
+            }
+        }
+        @(Get-ChildItem (Join-Path $script:Root 'challenges')).Count | Should -Be 7
+        @(Get-ChildItem (Join-Path $script:Root 'walkthrough')).Count | Should -Be 7
     }
 
-    It 'reports a missing lab' {
-        $root = New-ValidPack
-        Remove-Item (Join-Path $root 'challenges/challenge-05.md')
-        Remove-Item (Join-Path $root 'labs/05-integrate') -Recurse
-
-        Invoke-Check $root | Should -Contain 'Lab 05 (Integrate it): missing challenges/challenge-05.md'
+    It 'resolves every relative Markdown link' {
+        $broken = foreach ($file in Get-Markdown) {
+            $text = Remove-CodeBlock (Get-Content -Raw -LiteralPath $file.FullName)
+            foreach ($match in [regex]::Matches($text, '!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')) {
+                $target = $match.Groups[1].Value
+                if ($target -match '^(?:[a-z][a-z0-9+.-]*:|#)') { continue }
+                $path = [uri]::UnescapeDataString(($target -split '[#?]')[0])
+                if (-not $path) { continue }
+                if (-not (Test-Path -LiteralPath (Join-Path $file.DirectoryName $path))) {
+                    "$([IO.Path]::GetRelativePath($script:Root, $file.FullName)) -> $target"
+                }
+            }
+        }
+        $broken | Should -BeNullOrEmpty
     }
 
-    It 'reports labs that are out of the agreed order' {
-        $root = New-ValidPack
-        Write-PackFile $root 'challenges/challenge-03.md' "# Challenge 03: Deploy it`n`n[Lab guide](../labs/04-deploy/README.md)"
-        Write-PackFile $root 'challenges/challenge-04.md' "# Challenge 04: Evaluate it`n`n[Lab guide](../labs/03-evaluate/README.md)"
-
-        $failures = Invoke-Check $root
-        $failures | Should -Contain "Lab 03 (Evaluate it): challenges/challenge-03.md must be titled '# Challenge 03: Evaluate it'"
-        $failures | Should -Contain 'Lab 03 (Evaluate it): challenges/challenge-03.md must link to ../labs/03-evaluate/README.md'
+    It 'never states an AI credit amount' {
+        foreach ($file in Get-Markdown) {
+            $text = Get-Content -Raw -LiteralPath $file.FullName
+            $text | Should -Not -Match '(?i)[$€£]\s?\d[\d,.]*\s*(?:\w+\s+){0,3}(?:of\s+)?AI[\s-]credits?' -Because $file.FullName
+            $text | Should -Not -Match '(?i)AI[\s-]credits?\s+(?:\w+\s+){0,3}(?:worth|of|up to)\s+[$€£]\s?\d' -Because $file.FullName
+        }
     }
 
-    It 'reports an overview that lists labs out of order' {
-        $root = New-ValidPack
-        $overview = Join-Path $root 'Readme.md'
-        $lines = @(Get-Content $overview)
-        $temp = $lines[4]
-        $lines[4] = $lines[5]
-        $lines[5] = $temp
-        Set-Content $overview $lines
-
-        Invoke-Check $root | Should -Contain 'Readme.md must link to the six challenges in order'
+    It 'shows session times only as ranges in CET' {
+        foreach ($page in @('Readme.md') + @(Get-ChildItem (Join-Path $script:Root 'challenges') | ForEach-Object { "challenges/$($_.Name)" })) {
+            $text = Get-Text $page
+            foreach ($time in [regex]::Matches($text, '\b\d{1,2}:\d{2}\b')) {
+                $context = $text.Substring($time.Index, [Math]::Min(20, $text.Length - $time.Index))
+                $before = $text.Substring([Math]::Max(0, $time.Index - 6), [Math]::Min(6, $time.Index))
+                ($context -match '^\d{1,2}:\d{2}–\d{1,2}:\d{2} CET' -or $before -match '–$') | Should -BeTrue -Because "$page has '$context'"
+            }
+        }
     }
 
-    It 'reports missing MicroHack configuration' {
-        $root = New-ValidPack
-        Remove-Item (Join-Path $root 'labautomation/lab-defaults.json')
-
-        Invoke-Check $root | Should -Contain 'Missing labautomation/lab-defaults.json'
+    It 'keeps the Lab 05 participant marker identical in the hook and the organizer setup script' {
+        $helpers = Get-Text 'labautomation/bootcamp-lab-helpers.ps1'
+        $setup = Get-Text 'labs/05-db-ai-engineering/scripts/setup_lab.py'
+        $helpers -match "LabLab05ReaderDescription = '([^']+)'" | Should -BeTrue
+        $setup | Should -Match ([regex]::Escape("LAB05_READER_DESCRIPTION = `"$($Matches[1])`""))
     }
 
-    It 'reports a lab guide without a required section' {
-        $root = New-ValidPack
-        $guide = Join-Path $root 'labs/03-evaluate/README.md'
-        (Get-Content $guide -Raw) -replace '## Troubleshooting', '## Help' | Set-Content $guide
-
-        Invoke-Check $root | Should -Contain "Lab 03 (Evaluate it): labs/03-evaluate/README.md is missing section '## Troubleshooting'"
-    }
-
-    It 'reports a lab guide whose first section is not prerequisites' {
-        $root = New-ValidPack
-        Write-PackFile $root 'labs/06-govern/README.md' @"
-# Lab 06: Govern it
-
-Run ``az login`` first.
-
-## Follow-along (40-45 minutes)
-
-## Prerequisites
-
-## Checkpoints
-
-## Troubleshooting
-"@
-
-        Invoke-Check $root | Should -Contain "Lab 06 (Govern it): labs/06-govern/README.md must state '## Prerequisites' as its first section"
-    }
-
-    It 'reports repository-only material that would reach the Student ZIP' {
-        $root = New-ValidPack
-        Write-PackFile $root 'labautomation/lab-defaults.json' (@{
-            contentPreparation = @{ studentZipExclusions = @('AGENTS.md', 'GLOSSARY.md', 'tests') }
-        } | ConvertTo-Json -Depth 5)
-
-        Invoke-Check $root | Should -Contain "Student ZIP includes repository-only entry 'docs'"
-    }
-
-    It 'reports lab content that would be missing from the Student ZIP' {
-        $root = New-ValidPack
-        Write-PackFile $root 'labautomation/lab-defaults.json' (@{
-            contentPreparation = @{ studentZipExclusions = @('docs', 'AGENTS.md', 'GLOSSARY.md', 'tests', 'labs/02-build-advanced') }
-        } | ConvertTo-Json -Depth 5)
-
-        Invoke-Check $root | Should -Contain 'Lab 02 (Build it (advanced, with advanced RAG)): Student ZIP is missing labs/02-build-advanced/README.md'
-    }
-
-    It 'reports a missing Lab 02 participant script in the Student ZIP' {
-        $root = New-ValidPack
-        Write-PackFile $root 'labautomation/lab-defaults.json' (@{
-            contentPreparation = @{ studentZipExclusions = @('docs', 'AGENTS.md', 'GLOSSARY.md', 'tests', 'labs/02-build-advanced/lab.ps1') }
-        } | ConvertTo-Json -Depth 5)
-
-        Invoke-Check $root | Should -Contain 'Lab 02: Student ZIP is missing labs/02-build-advanced/lab.ps1'
-    }
-
-    It 'reports a missing Lab 01 catalog in the Student ZIP' {
-        $root = New-ValidPack
-        Remove-Item (Join-Path $root 'labs/01-build-basic/assets/products.md')
-
-        Invoke-Check $root | Should -Contain 'Lab 01: Student ZIP is missing labs/01-build-basic/assets/products.md'
-    }
-
-    It 'reports an excluded Lab 01 policy in the Student ZIP' {
-        $root = New-ValidPack
-        Write-PackFile $root 'labautomation/lab-defaults.json' (@{
-            contentPreparation = @{ studentZipExclusions = @('docs', 'AGENTS.md', 'GLOSSARY.md', 'tests', 'labs/01-build-basic/assets/store-policies.md') }
-        } | ConvertTo-Json -Depth 5)
-
-        Invoke-Check $root | Should -Contain 'Lab 01: Student ZIP is missing labs/01-build-basic/assets/store-policies.md'
-    }
-
-    It 'reports a missing Lab 03 evaluation asset in the Student ZIP' {
-        $root = New-ValidPack
-        Remove-Item (Join-Path $root 'labs/03-evaluate/dataset/support-golden-v2.jsonl')
-
-        Invoke-Check $root | Should -Contain 'Lab 03: Student ZIP is missing labs/03-evaluate/dataset/support-golden-v2.jsonl'
-    }
-
-    It 'reports a missing solution pointer page' {
-        $root = New-ValidPack
-        Remove-Item (Join-Path $root 'walkthrough/solution-04.md')
-
-        Invoke-Check $root | Should -Contain 'Lab 04 (Deploy it): missing walkthrough/solution-04.md'
-    }
-
-    It 'reports a solution page with coach-only content beyond the pointer' {
-        $root = New-ValidPack
-        Add-Content (Join-Path $root 'walkthrough/solution-02.md') "`n## Answer`n`nUse index settings X."
-
-        Invoke-Check $root | Should -Contain "Lab 02 (Build it (advanced, with advanced RAG)): walkthrough/solution-02.md must contain only '# Solution 02: Build it (advanced, with advanced RAG)' and 'Follow the participant [lab guide](../labs/02-build-advanced/README.md).'"
-    }
-
-    It 'reports a solution page with coach-only prose on the link line' {
-        $root = New-ValidPack
-        Write-PackFile $root 'walkthrough/solution-03.md' "# Solution 03: Evaluate it`n`nAnswer: set the threshold to 0.8, then follow the participant [lab guide](../labs/03-evaluate/README.md)."
-
-        Invoke-Check $root | Should -Contain "Lab 03 (Evaluate it): walkthrough/solution-03.md must contain only '# Solution 03: Evaluate it' and 'Follow the participant [lab guide](../labs/03-evaluate/README.md).'"
-    }
-
-    It 'reports a solution page that points to another lab' {
-        $root = New-ValidPack
-        Write-PackFile $root 'walkthrough/solution-05.md' "# Solution 05: Integrate it`n`nFollow the [lab guide](../labs/04-deploy/README.md)."
-
-        Invoke-Check $root | Should -Contain "Lab 05 (Integrate it): walkthrough/solution-05.md must contain only '# Solution 05: Integrate it' and 'Follow the participant [lab guide](../labs/05-integrate/README.md).'"
-    }
-
-    It 'reports walkthrough files beyond the six pointer pages' {
-        $root = New-ValidPack
-        Write-PackFile $root 'walkthrough/solutions/01-build-basic/answer.py' 'print(1)'
-
-        Invoke-Check $root | Should -Contain 'Unexpected walkthrough file: walkthrough/solutions/01-build-basic/answer.py'
-    }
-
-    It 'reports challenge pages beyond the six labs' {
-        $root = New-ValidPack
-        Write-PackFile $root 'challenges/challenge-07.md' '# Challenge 07: Extra'
-
-        Invoke-Check $root | Should -Contain 'Unexpected challenge page: challenges/challenge-07.md'
-    }
-
-    It "reports a guide that links to another lab's material" {
-        $root = New-ValidPack
-        Add-Content (Join-Path $root 'labs/03-evaluate/README.md') '[Other lab](../02-build-advanced/README.md)'
-
-        Invoke-Check $root | Should -Contain 'Lab 03 (Evaluate it): labs/03-evaluate/README.md references another lab (02-build-advanced)'
-    }
-
-    It 'fails the command when the pack is invalid' {
-        $root = New-ValidPack
-        Remove-Item (Join-Path $root 'challenges/challenge-05.md')
-
-        { & (Join-Path $PSScriptRoot 'check-pack.ps1') -Root $root } | Should -Throw '*missing challenges/challenge-05.md*'
-    }
-
-    It 'accepts the repository root as the content pack' {
-        Invoke-Check (Resolve-Path (Join-Path $PSScriptRoot '../..')) | Should -BeNullOrEmpty
+    It 'keeps every lab self-contained for Copilot and the Student ZIP' {
+        foreach ($folder in 'labs/02-agentic-ai-for-analysts', 'labs/03-zava-lakehouse', 'labs/05-db-ai-engineering', 'labs/06-cosmosdb-agentic-ai') {
+            Join-Path $script:Root "$folder/.github/copilot-instructions.md" | Should -Exist
+        }
+        Join-Path $script:Root 'labs/02-agentic-ai-for-analysts/.github/copilot/settings.json' | Should -Exist
+        Join-Path $script:Root '.github/copilot-instructions.md' | Should -Not -Exist
+        $defaults = Get-Text 'labautomation/lab-defaults.json' | ConvertFrom-Json
+        foreach ($entry in 'AGENTS.md', 'GLOSSARY.md', 'docs', 'tests') {
+            $defaults.contentPreparation.studentZipExclusions | Should -Contain $entry
+        }
     }
 }

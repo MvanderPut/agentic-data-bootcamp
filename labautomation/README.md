@@ -1,582 +1,353 @@
-# Shared Foundry core (organizers)
+# Lab 00: provisioning and lifecycle (organizers)
 
-`deploy-lab.ps1` is the MicroHack **per-template, per-participant** hook shared
-by all six labs. It is not a participant setup/reset script. It retains the
-platform's five parameters: `DeploymentType`, `SubscriptionId`,
-`ResourceGroupName`, `PreferredLocation`, and `AllowedEntraUserIds`.
-There is no per-lab provisioning entry point or shared subscription-level
-Foundry account. Each participant environment receives two independent Foundry
-accounts/projects with deployed models, plus AI Search, Storage
-and Application Insights tracing (#16), plus the pre-indexed baseline dataset
-(#17) and prepared evaluation assets (#31).
+Lab 00 is the bootcamp's provisioning entry. Its only purpose is to deploy, through the MicroHack
+console, everything participants need for the whole bootcamp, a few days before the first session,
+and to leave the paid compute paused until you activate it. It follows the
+[MicroHack lab automation contract](https://github.com/microsoft/MicroHack/blob/main/99-MicroHack-Template/labautomation/README.md).
+The console publishes neither this folder nor its files to participants or coaches.
 
-## Operator prerequisites
+| File | Purpose |
+| --- | --- |
+| `lab-defaults.json` | Console settings: resource-group scope, 5 labs per subscription, licenses, regions, cost forecast, content preparation. |
+| `bootcamp-settings.json` | Operator configuration for Lab 05 (organizer group, client IP ranges). Fill it in before importing. |
+| `global-event-deploy.ps1` | Once per event: the shared Lab 05 database environment, left with PostgreSQL stopped. |
+| `shared-deploy-lab.ps1` | Once per subscription: registers resource providers and logs a Fabric quota pre-flight. Creates nothing. |
+| `deploy-lab.ps1` | Once per participant: F2 capacity, Fabric workspace, Lab 06 accounts, participant access, then pauses the capacity. |
+| `participant.bicep`, `modules/` | The participant's F2 capacity (`fabric-capacity.bicep`) and Lab 06 Cosmos DB and Foundry accounts (`lab06-cosmos-foundry.bicep`). |
+| `lab05-shared.bicep` | The shared Lab 05 Azure SQL Database, PostgreSQL flexible server and Cosmos DB account. |
+| `bootcamp-lab-helpers.ps1` | REST helpers the hooks and the lifecycle script dot-source: throttling, long-running operations, Fabric, RBAC and power actions. |
+| `organizer/Invoke-BootcampLifecycle.ps1` | Your activation tool: `Status`, `Activate` and `Pause` for the paid compute, run from your own machine. |
 
-- MicroHack must authenticate its provisioner, set the subscription context and
-  supply its helper cmdlets before invoking the hook. The provisioner needs the
-  platform's subscription Owner permissions, including resource and role
-  assignment creation. The hook verifies the context and never signs in or
-  switches subscriptions. Its ARM access token must contain the authenticated
-  principal's Entra `oid` claim; the same principal must be able to obtain
-  tokens for Storage, Search and `https://ai.azure.com/`. Provide `Remove-AzRoleAssignment`; for
-  `resourcegroup` deployments the hook removes MicroHack's direct subscription
-  Reader grant for each participant, while preserving their resource-group
-  Owner grant. The template grants the provisioner the resource-scoped
-  data-plane roles required below.
-- Register `Microsoft.CognitiveServices`, `Microsoft.Search`,
-  `Microsoft.Storage`, `Microsoft.OperationalInsights`, `Microsoft.Insights`
-  and `Microsoft.App`
-  for each event subscription before fan-out. Check the AI Search Serverless service
-  limit per subscription/region for N participants (Basic for retained existing environments).
-  Provide Az.Accounts (including `Invoke-AzRestMethod`), Az.Resources (including
-  `New-AzResourceGroup` and `New-AzRoleAssignment`), an installed Bicep compiler and the
-  PowerShell 7.2 or later, and the current MicroHack helpers `Get-MhhStableHash`,
-  `Invoke-MhhDeploymentWithRegionFallback`, and `Remove-MhhResourceGroup`.
-  Pin/test the platform runner's helper version before the event; helpers are
-  platform-supplied, not downloaded by the hook.
-- Supply at least one preferred Azure region in the platform's priority order
-  and participant Entra **user object IDs**. An array or comma-separated region
-  input is accepted; empty/whitespace input fails before any Azure operation.
-  The repository deliberately supplies no default region, including in
-  `lab-defaults.json`.
-- New environments require a region supporting **Serverless, semantic ranker and
-  agentic retrieval**, as well as the Foundry models below. Check the current
-  [regional matrix](https://learn.microsoft.com/azure/search/search-region-support)
-  before allocation; for example, Sweden Central supports all three Search features,
-  while West Europe and North Europe do not currently offer Serverless. The hook
-  does not silently substitute Basic when Serverless is unavailable.
-- Validate access, model availability, deployment type and quota for **all four deployments**
-  models in the actual event subscriptions and preferred regions before
-  participant allocation. For each region, organizer read-only preflight can
-  use `az cognitiveservices model list --location <region> --subscription <id>`
-  and `az cognitiveservices usage list --location <region> --subscription <id>`.
-  These checks are operator work, not permission to deploy.
-- For N participants per subscription, reserve N times each declared capacity
-  below, account/project limits and any other event demand. Choose density in
-  MicroHack after checking quota; there is no quota reservation or model/SKU
-  substitution in this hook. GlobalStandard processing is global, not a promise
-  of region-confined processing.
-- Ensure the MicroHack runner and Search indexer have a permitted network path
-  to Storage. The template requests public network access and tags the Storage
-  account `SecurityControl=Ignore` for managed-tenant controls that honor the
-  tag. Confirm that this is authorized and effective in the event subscription;
-  other policies can still block access.
-- Do not run two provisioning jobs concurrently against the same participant
-  scope. MicroHack owns allocation, control-plane access, environment lifetime
-  and eventual teardown.
-- Budget for copying and indexing approximately 35 MB of source data per
-  participant, Search capacity, and RBAC propagation. Provisioning waits for a
-  completed indexer and a successful query rather than publishing a partially
-  prepared environment.
+The hooks use only PowerShell 7, Az.Accounts and Az.Resources, which the console runner provides.
+They need no Python, module installation or Azure CLI extension, never sign in and never switch
+subscriptions.
 
-## Models and resources
+## What each lab needs
 
-The RG-scoped `foundry-core.bicep` declares these choices, using the stable
-`2025-06-01` Cognitive Services management API:
+| Lab | Uses | Provisioned by |
+| --- | --- | --- |
+| 00 Provisioning | Nothing for participants to do | This folder |
+| 01 Foundations | The participant's own workstation and GitHub Copilot | Nothing (Copilot seats are arranged separately) |
+| 02 Agentic AI for analysts | The participant's F2 and Fabric workspace | `deploy-lab.ps1` |
+| 03 Zava lakehouse | The same F2 and workspace | `deploy-lab.ps1` |
+| 04 Placeholder | The same F2 and workspace only | `deploy-lab.ps1` |
+| 05 AI-assisted database engineering | The shared Lab 05 databases (read-only) | `global-event-deploy.ps1`, then your [Lab 05 preparation](#lab-05-preparation) |
+| 06 Cosmos DB agentic AI | The participant's own Cosmos DB and Foundry accounts | `deploy-lab.ps1` |
 
-| Resource | Choice |
-|---|---|
-| Primary Foundry account | **Sir Prompts-a-Lot**: `AIServices`, S0, `foundry-sir-prompts-a-lot-<RG-derived uniqueString>` |
-| Secondary Foundry account | **Count Tokenstein**: `AIServices`, S0, `foundry-count-tokenstein-<RG-derived uniqueString>` |
-| Projects | `bootcamp`, one non-hub project per account, with matching display names; original lab project/endpoints retained |
-| Chat | Deployment `bootcamp-chat`; OpenAI `gpt-5.4-mini`, version `2026-03-17`; GlobalStandard; capacity **10** |
-| Evaluation judge (primary) | Deployment `bootcamp-judge`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **10** |
-| Embedding | Deployment `bootcamp-embedding`; OpenAI `text-embedding-3-small`, version `1`; GlobalStandard; capacity **10**; default **1536** dimensions |
-| Secondary chat | Deployment `bootcamp-chat-nano`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **10** |
+Each participant gets **one** F2 capacity and **one** empty Fabric workspace on it, never a shared
+capacity. Labs 02, 03 and 04 share that workspace; every lab names its own items, so their work
+does not collide.
 
-Capacity values are Azure deployment capacity units, **not** participant counts
-or a cross-model RPM guarantee. Check each model's current capacity-to-TPM/RPM
-mapping, minimum/step size and subscription quota in the chosen regions.
-The original chat and embedding models were deployed in a Sweden Central MicroHack validation environment.
-This does not establish availability or quota in other subscriptions, regions
-or subsequent events. The new secondary model requires event-subscription preflight;
-reserve capacity for two accounts and four deployments per participant.
-Nano needs **20 capacity units per participant** across the primary judge and
-secondary chat deployments. The primary agent and judge are different models
-in the same account, so the evaluation wizard can select both; the existing
-Count Tokenstein deployment and endpoint are retained.
+## What the hooks deploy
 
-The playful account-name prefixes are fixed; the resource-group-derived suffix
-keeps the Azure names and endpoint subdomains unique across participant
-environments. Azure cannot rename an existing account in place. On reruns the
-hook inventories Cognitive Services accounts and retains the original
-`foundry-<suffix>` and `foundry-alt-<suffix>` names if they already exist;
-their projects still receive the new display names. If both the old and new
-name for either account exist, provisioning fails rather than silently switching
-participants between accounts. An organizer must resolve the ambiguity without
-deleting participant work.
-
-For direct template deployments, supply the required
-`existingFoundryAccountNames` array with all Cognitive Services account names
-in the target resource group (or `[]` for a new group). Omitting existing names
-would select new resources instead of retaining the existing accounts.
-
-As checked on 2026-11-25, the Microsoft retirement schedule lists the chat model
-as GA through 2027-09-21 and the embedding model as GA through 2028-02-09.
-The secondary `gpt-5.4-nano` model is also GA with a listed retirement date of
-2027-09-21 in the [current retirement schedule](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule).
-All four deployments use `NoAutoUpgrade` to avoid unexpected version changes;
-organizers must review lifecycle dates and update/revalidate before later
-events. Deployments are serialized to avoid concurrent account model updates.
-The project is deployed before the models to avoid concurrent account
-operations. Changing declared model names, versions, deployment names or
-capacity is an organizer-reviewed infrastructure change, not between-lab
-recovery.
-
-Both accounts and projects have system-assigned managed identities. Account local
-authentication is disabled; public endpoints remain enabled for participant
-Entra authentication. Each supplied participant receives Azure AI User
-(`53ca6127-db72-4b80-b1b0-d745d6d5456d`) scoped to each Foundry account. Current
-Microsoft documentation displays this unchanged built-in role as **Foundry
-User**. MicroHack retains ownership of participant control-plane roles.
-No service key, password, access token or connection string is included in
-participant-facing deployment outputs.
-
-## Date/time MCP tool (primary Foundry only)
-
-The template also deploys one Azure Container Apps Consumption environment and
-one app (`mcp-time-<uniqueString>`), using **0.25 vCPU / 0.5 GiB**, zero minimum
-replicas and one maximum replica. HTTPS ingress exposes `/mcp` using the official
-Python MCP SDK's stateless Streamable HTTP transport with JSON responses.
-Its only tool, `get_current_datetime`, returns the current UTC date/time as an
-ISO 8601 timestamp with a `+00:00` offset. `/healthz` is an HTTP probe endpoint,
-not another MCP tool. Console/system logs route to the existing Log Analytics
-workspace through Azure Monitor diagnostics without retrieving workspace keys.
-
-`mcp-time/server.py` and the pinned `mcp==1.26.0` requirement are embedded into
-the template at Bicep compilation. The app starts from `python:3.12.12-slim`,
-installs the SDK, then executes the packaged server. No registry, custom image
-build, service secret or separate deployment command is required. The environment
-needs outbound access to Docker Hub to pull the image, and PyPI to install the
-SDK and its dependencies on each cold start; installation failures terminate
-startup and appear in app logs. Startup/readiness/liveness probes protect
-traffic routing. Allow for cold-start latency; retry a timed-out first tool call.
-For restricted-network or production use, build a reviewed image containing
-the dependencies instead of installing them at startup.
-
-The original project receives a `bootcamp-date-time` connection with category
-`RemoteTool`, metadata type `generic_mcp`, and auth type `None`. Only this
-connection uses the newer stable `2025-09-01` API, which includes `RemoteTool`.
-It is available under **Build > Tools > Configured** in the primary Foundry.
-The secondary Foundry has no MCP connection, Search connection or tracing
-connection; the original lab integrations remain unchanged.
-
-The endpoint is intentionally public and unauthenticated: it exposes only the
-clock, never participant data or Azure credentials. Do not add data access or
-mutating tools without introducing appropriate authentication and authorization.
-The date/time tool is not attached to the provisioned evaluation agent. To use it,
-attach it to a participant-created agent in the primary project, keeping tool-call
-approval enabled. The [Foundry MCP guide](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/model-context-protocol)
-describes the agent `tools` definition: `type: mcp`, `server_label: bootcamp-date-time`,
-`server_url: <McpServerUrl>`, `allowed_tools: [get_current_datetime]`, and
-`require_approval: always`. The endpoint/tool name are sufficient for this
-no-auth service; no header or token is needed.
-
-## Search, Storage and tracing
-
-| Resource | Choice |
-|---|---|
-| AI Search | `srch-<uniqueString>`, Serverless for new environments (no replicas/partitions), existing Basic retained at 1 replica/partition; semantic ranker free tier, system-assigned identity, `disableLocalAuth` (Entra only) |
-| Storage | `st<uniqueString>`, StorageV2 Standard_LRS, public network access, `SecurityControl=Ignore`, shared key and public blob access disabled, OAuth default, TLS 1.2 |
-| Baseline container | `baseline` (private); contains the shared ticket dataset |
-| Log Analytics | `log-<uniqueString>`, PerGB2018, 30-day retention, local auth disabled |
-| Application Insights | `appi-<uniqueString>`, workspace-based, local auth disabled |
-| Project connections | `bootcamp-tracing` (AppInsights) and `bootcamp-search` (CognitiveSearch), both `ProjectManagedIdentity`, no stored authentication credentials |
-
-Search uses management API `2026-11-01` and baseline data-plane API `2026-10-01`,
-which supports Serverless blob indexers. Serverless bills compute consumption and
-indexed storage, including indexing and reruns; it is not a free tier. Each index
-has a 10 GB limit. Indexers share a 48-hour cumulative runtime budget per service
-per UTC day and have a two-hour per-run limit; our provisioning still requires
-the complete 100,000-ticket baseline within one hour.
-
-Serverless supports inbound private endpoints, but not private indexer execution
-or outbound shared private links. The baseline indexer uses the Search managed
-identity against Storage's public endpoint; private blob access does not require
-a private network endpoint. If tenant policy makes Storage private-endpoint-only,
-this ingestion path cannot work on Serverless.
-See [pricing models](https://learn.microsoft.com/azure/search/search-sku-tier) and
-[Serverless indexer execution](https://learn.microsoft.com/azure/search/search-indexer-high-density-serverless-overview).
-
-Azure requires the Application Insights connection string as routing metadata
-on `bootcamp-tracing`. ARM retrieves it from the Application Insights resource;
-it is stored in the project connection and can be read by identities with
-access to that connection. It is not included in deployment outputs or
-HackboxCredential. Its instrumentation key is a
-[resource identifier, not a security key](https://learn.microsoft.com/en-us/azure/azure-monitor/app/connection-strings);
-the connection is configured to use the project managed identity for trace
-ingestion, with local authentication disabled.
-
-Role assignments (stable `guid(scope, principal, role)` names, so reruns are
-idempotent):
-
-| Principal | Role | Scope | Why |
-|---|---|---|---|
-| Each participant | Search Service Contributor, Search Index Data Contributor | Search | Create and query lab indexes |
-| Each participant | Storage Blob Data Contributor | Storage | Upload and read lab data |
-| Foundry account MI | Search Service Contributor, Search Index Data Contributor | Search | Documented keyless auth for the Foundry AI Search tool |
-| Foundry project MI | Search Service Contributor, Search Index Data Contributor | Search | `bootcamp-search` project-identity connection |
-| Foundry project MI | Monitoring Metrics Publisher | Application Insights | Keyless trace ingestion |
-| Search MI | Storage Blob Data Reader | Storage | Indexer reads `baseline` (#17) |
-| Provisioner | Storage Blob Data Contributor | Storage | Upload and verify the baseline |
-| Provisioner | Search Service Contributor, Search Index Data Reader | Search | Create the indexer and verify queries |
-| Provisioner | Foundry User | Primary Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
-| Foundry project MI | Storage Blob Data Contributor | Storage | Read the private golden dataset and create File Search backing blobs |
-
-If the provisioner is also a supplied participant, its participant roles
-already cover these operations and duplicate role assignments are avoided.
-All role assignments use stable resource/principal/role-derived names.
-
-## Evaluation assets and File Search preflight
-
-After baseline indexing succeeds, `provision-evals.ps1` prepares these assets in
-the **primary** project:
-
-MicroHack stages `labautomation` as the runner's `lab` directory without the
-sibling participant `labs` directory. Evaluation provisioning therefore reads
-the self-contained `dataset/support-evals-v2.zip`, not participant file paths.
-The archive contains the golden dataset, three knowledge files and their MIT
-license, copied byte-for-byte from Lab 03. When those sources change, regenerate
-the archive from the repository root and run the provisioning tests to check
-source/archive parity:
-
-```powershell
-Compress-Archive -Path .\labs\03-evaluate\dataset, .\labs\03-evaluate\knowledge, .\labs\03-evaluate\SOURCE-LICENSE.txt -DestinationPath .\labautomation\dataset\support-evals-v2.zip -Force
-Invoke-Pester .\tests\provisioning\Deploy-Lab.Tests.ps1
+```mermaid
+flowchart TD
+    C[Console: participant resource group<br/>platform grants Owner + subscription Reader] --> G
+    G["global-event-deploy.ps1 (once per event)<br/>Lab 05: SQL, PostgreSQL (stopped), Cosmos DB"] --> S
+    S["shared-deploy-lab.ps1 (once per subscription)<br/>providers + Fabric quota pre-flight"] --> D
+    D["deploy-lab.ps1 (once per participant)"] --> F[F2 capacity, admin: platform identity only]
+    D --> W[Fabric workspace: participant = Contributor]
+    D --> L6[Lab 06: Cosmos DB serverless + Foundry]
+    D --> R[Participant: Reader on own group only<br/>platform Owner and subscription Reader removed]
+    D --> P[Capacity paused]
+    D --> H[Dashboard entries]
 ```
 
-| Asset | Prepared content |
-|---|---|
-| Dataset `support-golden-v2`, version `1` | Eight validated rows copied byte-for-byte from `labs/03-evaluate/dataset/support-golden-v2.jsonl` to private `baseline/evals/support-golden-v2.jsonl`, registered as `uri_file` |
-| Storage connection `bootcamp-evals-storage` | `AzureStorageAccount`, `AAD` (Microsoft Entra ID), no keys or SAS; the project identity can read the dataset. Foundry datasets reject `ProjectManagedIdentity` storage connections |
-| Vector store `bootcamp-support-knowledge-v2` | Exactly the three files in `labs/03-evaluate/knowledge`; the answer-key dataset is never indexed |
-| Toolbox `bootcamp-support-evals` | File Search pinned to that vector store |
-| Connection `bootcamp-evals-toolbox` | RemoteTool to the version-specific toolbox MCP endpoint, `UserEntraToken`, audience `https://ai.azure.com` |
-| Prompt agent `bootcamp-support-agent` | `bootcamp-chat`, pinned toolbox version, deliberately incorrect weekend routing override from Lab 03 |
+### Per participant (`deploy-lab.ps1`)
 
-File Search uploads create backing blobs using the Foundry project identity.
-That identity needs Storage Blob Data Contributor on the participant environment's
-storage account; Storage Blob Data Reader alone causes
-`ResourceMsiTokenDoesntHavePermissionsOnStorage` during file creation.
-An incremental redeployment adds the contributor assignment without deleting
-existing data or changing the keyless `AAD` connection.
-
-Dataset, agent and toolbox operations use the Foundry `v1` data-plane API.
-The toolbox connection uses management API `2026-09-01`, whose provider supports
-`UserEntraToken`. ARM can report either Boolean sharing value for this
-project-scoped connection; provisioning checks its target, authentication and
-metadata without assuming cross-project sharing. Toolbox file and vector-store
-requests use the **project-scoped**
-`{projectEndpoint}/openai/v1` endpoint, matching the
-[Azure AI Projects SDK client](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/azure/ai/projects/_patch.py).
-The project URL supplies the isolation boundary; do not fall back to the account
-endpoint or substitute another project's store. No `x-aml-project-id` header or
-ARM `properties.amlWorkspace.internalId` lookup is needed: that property is not
-part of the [ARM project contract](https://learn.microsoft.com/rest/api/microsoftfoundry/accountmanagement/projects/get).
-The File Search REST toolbox example still describes an account-level route
-with that header, unlike its project-scoped upload examples and the current SDK.
-Provisioning uses the SDK route and retains the actual toolbox File Search
-preflight below; confirm that preflight in the event tenant before fan-out.
-See [File Search](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/file-search)
-and [toolbox setup](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/toolbox).
-The toolbox tool uses the flat `vector_store_ids` shape in the current SDK contract.
-
-Uploads are reconciled by content-addressed filenames and SHA-256 read-back,
-whether Foundry returns file content as bytes or UTF-8 text.
-The private dataset blob is create-only and checked by length, SHA-256 and MD5;
-an incompatible existing dataset registration fails without an update. A rerun
-reuses the vector store only when its knowledge manifest and exact file set
-match. It waits for all three files to complete ingestion, rejects failed or
-cancelled files and verifies a search retrieves the urgent support policy.
-Ingestion polling is bounded to approximately 30 minutes, plus request retries.
-
-Agent and toolbox versions are immutable. Reruns reuse the compatible
-provisioning baseline, even when participants have created newer versions;
-they never change participant versions or promote defaults. A conflicting
-reserved asset or connection stops provisioning without deleting or replacing
-it. A network error or server failure during a non-idempotent create stops the
-run rather than blindly creating duplicates; rerun the hook to reconcile partial
-uploads. Do not run concurrent hooks for one participant.
-
-The prompt agent uses user-identity passthrough for its read-only toolbox;
-all participants already have Foundry User on the primary account.
-It sets `require_approval: never` only for this curated, read-only knowledge
-toolbox so unattended agent evaluations can run. This is not approval to
-disable confirmation for the separate date/time tool or other MCP tools.
-Participants copy the baseline agent before the lab fix and keep the golden
-dataset frozen.
-
-The hook verifies asset definitions, file content, vector retrieval, MCP
-initialization/discovery and an actual toolbox File Search call, not a complete
-agent evaluation. Before fan-out, organizers must confirm that a participant
-agent call can retrieve the support policy,
-then run Lab 03 with nano selected as judge. In particular, verify the tenant's
-user-token passthrough policy, File Search region/model support and judge
-evaluator compatibility. No live evaluation acceptance is implied by local tests.
-
-### Lab 01 File Search
-
-The basic-agent lab uploads two fictional files to a File Search vector store.
-The deployment does not configure a standard agent setup. The evaluation
-hook now exercises basic File Search uploads and vector ingestion, but not
-Lab 01's separate portal workflow. Before the event, organizers must confirm that the actual
-participant project and region allow file upload, vector-store creation and
-attachment to a prompt agent, and that participants have the required access.
-Basic agent setup uses Microsoft-managed file and search resources; a
-standard setup requires explicitly connected resources and appropriate
-storage roles. The `bootcamp-search` connection and baseline index do not
-establish that File Search is ready. Allow for File Search storage and model
-charges, and validate the path without changing shared resources or using keys.
-
-## Storage network access
-
-The Storage account is tagged `SecurityControl=Ignore` and requests
-`publicNetworkAccess: Enabled` with the network default action set to `Allow`.
-The tag is used by some managed MicroHack tenants to opt resources out of
-security automation that disables public endpoints. It may affect other
-security controls on that account; use it only in an authorized lab environment.
-The tag is not an Azure Policy exemption and does not guarantee that all tenant
-policies will permit access. Verify the effective network setting and the
-runner's and Search indexer's access in the event subscription.
-
-When honored, the public endpoint accepts traffic from all networks, but
-anonymous blobs and shared keys remain disabled. The baseline container is
-private, and uploads and Search indexing use Entra identities. On reruns the
-hook retains other Storage tags from its pre-deployment inventory and replaces
-any existing `SecurityControl` value. Direct template deployments must supply
-existing tags through `existingStorageAccountTags`, keyed by Storage account
-name, to retain them.
-
-The hook no longer reads `BOOTCAMP_STORAGE_POLICY_EXEMPTION` or creates policy
-exemptions. Incremental deployments do not remove exemptions created by an
-earlier version; an authorized organizer must review those separately.
-
-## Shared baseline dataset
-
-The repository includes the unchanged version-1 ZIP of
-[Synthetic IT Support Tickets](https://www.kaggle.com/datasets/ahsanneural/synthetic-it-support-tickets)
-by **Muhammad Ahsan**, licensed under
-[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
-The original dataset archive is redistributed with attribution; it contains no
-separate notice file. The pinned archive is 3,722,979 bytes with SHA-256
-`036a619b419c4cc9dc5d5b8fe776fdf0e74be456bd053c7080c2aa34e315d909`.
-Provisioning uses this packaged copy, not a Kaggle download or participant
-credentials.
-
-The source contains 100,000 unique ticket IDs and 20 columns. Provisioning
-adapts the CSV into ten 10,000-row UTF-8 shards, repeating the header and
-normalizing line endings to LF; the ticket values are otherwise unchanged.
-The shards stay below the [Search Basic blob-indexer limit](https://learn.microsoft.com/en-us/azure/search/search-limits-quotas-capacity#indexer-limits).
-They are uploaded under `baseline/dataset-v1/`. Reserve that prefix for this
-dataset: unexpected blobs there stop provisioning rather than being indexed or
-deleted. Other container paths are untouched.
-
-`bootcamp-baseline-v1` is a full-text index containing all 20 source columns
-as strings, with `ticket_id` as the stable document key. The data source
-contains only `ResourceId=<storage resource ID>;` in the Search API's
-`credentials.connectionString` property; no secret is present. With no
-user-assigned identity specified, the indexer reads the container as the Search
-system-assigned identity. This baseline does **not** precompute embeddings and
-has no skillset or vectorizer, so the Search identity has no Foundry role. The
-`bootcamp-embedding` deployment remains available to participants. Any later
-embedding skill or vectorizer must use managed identity, without an API key, and
-needs its own organizer-reviewed role assignment.
-
-Blob uploads and Search object creation are create-only. Existing shards are
-checked against their expected size and hashes; existing Search definitions
-must remain compatible. Participant-added index fields and unrelated resources
-are preserved. An incompatible blob, data source, index, or indexer fails
-explicitly and is never replaced. If the indexer is missing while the index
-already contains documents, provisioning stops rather than recreating an
-indexer that could overwrite participant edits. If a rerun finds the existing
-index incomplete (fewer than 100,000 documents), it resets the baseline
-indexer's change tracking and runs it once, because unchanged shards are
-otherwise skipped. Documents are keyed by `ticket_id` and merged, so this
-cannot duplicate tickets; it restores missing baseline tickets, re-applies the
-source values of the 20 baseline columns, and leaves participant-added fields,
-documents and indexes in place. If the repaired run completes and the index is
-still incomplete, provisioning fails fast with the observed count. A complete
-index is never reset. Credentials are published only after a successful run,
-at least 100,000 indexed documents, and a known-ticket full-text query.
-Indexer errors are reported to the operator.
-RBAC-related HTTP failures are retried for up to approximately ten minutes per
-request; indexer polling spans approximately one hour, plus request retries.
-Do not delete or reset participant resources to recover a failure.
-
-`ProjectManagedIdentity` is accepted by the Foundry resource provider and SDK
-but is not yet in the published `2025-06-01` Bicep types, so the template
-suppresses BCP036 for those two connections. Both connections were accepted in
-the MicroHack validation deployment; trace ingestion remains unverified.
-
-## Initial provisioning versus retries
-
-**Default: non-destructive incremental deployment only.** A standard first run
-(no organizer opt-in) creates a missing participant RG in the **first** supplied
-region only, ensures each supplied participant has unconditional RG Owner (as
-the MicroHack helper does, never removing grants), and deploys incrementally.
-This works in every deployment type, including `subscription` mode. There is no
-cross-region retry on this path: if the first region lacks quota or capacity,
-the run fails and the organizer adjusts the supplied regions.
-
-An existing RG stays in its existing region, which must be one of the supplied
-regions; otherwise the hook fails before deploying and does not move or delete
-the RG. No default-path deletion exists. Stable account, project, deployment
-and role assignment names, and incremental ARM mode, retain unrelated
-resources, agents, connections and participant work. Failed deployments
-propagate; there is no automatic reset. An existing populated scope uses this
-path even if organizer opt-in remains set.
-
-The hook reads existing Search SKUs from ARM and preserves the managed service's
-Basic or Serverless SKU. ARM cannot migrate between Dedicated and Serverless in
-place. To adopt Serverless in an existing Basic environment, an organizer must
-plan a separate service/environment, rebuild the baseline and reconnect Foundry;
-the hook never deletes or replaces Search to force this migration.
-
-For organizer-run **initial provisioning only**, the organizer may set
-`BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING=true` in the **provisioner job process
-environment** before the existing MicroHack hook runs. Remove it afterwards;
-never expose it as a participant reset option. This is an operator intent gate,
-not an authorization boundary or an additional hook parameter. The platform's
-public contract does not document a UI for injecting process environment
-variables: organizers must arrange this on their runner. Without it, the hook
-remains safely incremental and offers no cross-region fallback.
-
-The fallback helper is used only when this opt-in is present **and the target
-RG is absent or demonstrably disposable**. Resource-empty alone is insufficient:
-a pre-existing RG must be explicitly marked by the organizer with the sole tag
-`bootcamp-disposable-initial-scope=true`, have `Succeeded` provisioning state,
-no resource locks, no deployment history, and no direct RG role assignments
-other than unconditional Owner for the supplied participant IDs. These checks
-occur before either destructive helper, including when the RG is already in
-preference #1.
-Unmarked scopes, additional tags, locks, history or access grants cause an
-explicit failure; do not strip platform metadata to force fallback. Instead,
-unset the process opt-in and retain the scope using incremental provisioning.
-Metadata listing errors also stop provisioning rather than authorizing deletion.
-
-The helper receives platform regions in order, plus participant IDs so that
-MicroHack restores the **only permitted direct grants**, participant RG Owner,
-after recreation. The hook removes the direct subscription Reader grant in
-`resourcegroup` mode before deployment; access inherited from groups or broader
-management scopes is unaffected. Any other RG-scoped platform access prevents
-fallback. Because the helper otherwise prioritizes an existing RG's location,
-a disposable initial RG in a different region is removed with
-`Remove-MhhResourceGroup` first, with cleanup results checked, so that the first
-supplied preference really is tried first.
-
-**The upstream helper can delete its RG**, including partially deployed
-resources on a failed initial attempt and on same-region recycle. It is never
-used on a scope already containing resources at hook entry. After a partial
-failure leaves resources, a later invocation uses incremental deployment in
-place, not cleanup/fallback. An unreadable resource inventory fails rather than
-being treated as an empty scope. Destructive recovery of such an environment
-is a separate organizer-controlled action, outside this hook.
-
-In `subscription` mode the hook derives `lab-<stable hash>` from the sorted
-participant IDs, as in the MicroHack template, and creates that RG on a
-standard first run. In both RG modes it requires the platform's RG name. Changing participant allocation/IDs mid-event is not a
-supported way to recover an environment.
-
-## Participant values
-
-Only after complete successful deployment, baseline verification and evaluation
-asset verification, the hook emits twenty-one separate
-`HackboxCredential` **hashtables**, each with `name` and `value`:
+1. **Fabric capacity** `adbf2<hash>`, SKU **F2** only (the template allows no other SKU), in the
+   first preferred region that offers F2. Its only capacity administrator is the deploying identity,
+   the console's service principal, by object ID.
+2. **Fabric workspace** `agentic-data-<lab user>-<hash>` on that capacity, Spark runtime 2.0, with the
+   participant as **Contributor**: enough to create and run lakehouses, notebooks, pipelines, semantic
+   models, reports and data agents, but not to change workspace access, settings or capacity. The
+   name hashes the event and participant, so a rerun reuses it and a later event never inherits it.
+3. **Lab 06 accounts**: a serverless Cosmos DB account (vector search, keys disabled) with database
+   `cosmosbc` and containers `chats`, `products` and `test`, and a Foundry (`AIServices`) account with
+   `gpt-5.4-mini` and `text-embedding-3-small` (GlobalStandard, capacity 10 each, no auto-upgrade).
+   The Lab 06 source used `gpt-4.1-mini`, which Microsoft lists as Deprecated: new customers can no
+   longer deploy it. `gpt-5.4-mini` is GA with a listed retirement date of 2027-09-21
+   ([schedule](https://learn.microsoft.com/azure/foundry/openai/concepts/model-retirement-schedule),
+   checked November 2026); the Lab 06 constitution now uses the version-free v1 API it supports.
+4. **Azure access** (see [Access model](#access-model)).
+5. **Pause**: the capacity ends **Paused**, unless it was already Active when the hook started
+   because you had activated it. A failed run pauses it too.
+6. **Dashboard entries**, emitted only after everything above succeeded. None is a secret:
 
 | Name | Value |
-|---|---|
-| `ResourceGroupName` | Participant resource group |
-| `Region` | Effective deployment region, not merely the first preference |
-| `FoundryProjectEndpoint` | Foundry API project URL, built from the account's returned endpoint |
-| `ChatDeploymentName` | `bootcamp-chat` |
-| `JudgeDeploymentName` | `bootcamp-judge`, nano in the primary account |
-| `EmbeddingDeploymentName` | `bootcamp-embedding` |
-| `SecondaryFoundryProjectEndpoint` | Independent secondary Foundry API project URL |
-| `SecondaryChatDeploymentName` | `bootcamp-chat-nano` |
-| `McpServerUrl` | Primary project's Container App HTTPS `/mcp` endpoint |
-| `McpConnectionName` | `bootcamp-date-time`, configured only in the primary project |
-| `SearchEndpoint` | `https://<search>.search.windows.net` |
-| `StorageAccountName` | Participant storage account |
-| `StorageBaselineContainerName` | `baseline` |
-| `BaselineIndexName` | `bootcamp-baseline-v1` |
-| `EvalsDatasetName` | `support-golden-v2` |
-| `EvalsDatasetVersion` | `1` |
-| `EvalsVectorStoreId` | Verified knowledge store ID |
-| `EvalsToolboxName` | `bootcamp-support-evals` |
-| `EvalsToolboxVersion` | Prepared immutable toolbox version |
-| `EvalsAgentName` | `bootcamp-support-agent` |
-| `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
+| --- | --- |
+| `Fabric workspace`, `Fabric workspace URL`, `Fabric workspace role` | Workspace name, `https://app.fabric.microsoft.com/groups/<id>`, `Contributor` |
+| `Fabric capacity`, `Fabric capacity SKU`, `Fabric capacity region` | Capacity name (note: paused until you activate it), `F2`, region |
+| `Region`, `CosmosAccountName`, `CosmosEndpoint`, `CosmosDatabase` | Lab 06 Cosmos DB values |
+| `FoundryEndpoint`, `OpenAIEndpoint`, `ChatDeploymentName`, `EmbeddingDeploymentName`, `EmbeddingDimensions` | Lab 06 model values |
+| `Lab Resource Group` | Only for `deploymentType: subscription`; the console shows `Resource Group Name` itself otherwise |
 
-`FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
-project isolation and configure the toolbox connection; it is not published
-as a dashboard credential.
+Reruns converge: a populated resource group is updated in place (the region-fallback helper is
+only used on an empty group, because its recycle phase deletes the group), a paused capacity is
+resumed for the update and paused again, the workspace and role assignments are reused, and an
+existing Lab 06 account keeps its name and data.
 
-`labautomation` is not participant download material. Guides consume these
-dashboard values; they must not direct participants to run provisioning.
+### Per event (`global-event-deploy.ps1`)
 
-## Local validation and outstanding acceptance
+The console runs this hook once, before any other hook, in the event's lowest-GUID subscription and
+with every participant's object ID. It runs only because `estimatedGlobalDeploymentDailyCostsUsd` is
+above 5 and its parameter block is unchanged; a failure stops the whole deployment. It deploys
+`lab05-shared.bicep` into `rg-agentic-data-lab05-<hash>`:
 
-From the repository root, with PowerShell 7, Pester 6 and Azure CLI/Bicep:
+- Azure SQL Database `checkoutdb` (serverless, 2 vCores maximum, auto-pause after 60 minutes),
+  Azure Database for PostgreSQL flexible server (`Standard_D2ds_v5`, PostgreSQL 16, Query Store,
+  `pg_stat_statements`, `hypopg`) with database `checkout`, and Cosmos DB for NoSQL (`orders` and
+  `orders_tuned`, 400 RU/s each, free tier when no other account in the subscription uses it).
+- Microsoft Entra only, no passwords or keys. The organizer group from `bootcamp-settings.json` is the
+  SQL and PostgreSQL Entra administrator and a Cosmos DB data contributor.
+- Every participant: Reader on this resource group only, and Cosmos DB Built-in Data Reader.
+- PostgreSQL ends **stopped** unless you had started it before a rerun.
+- Dashboard entries for every participant: `Lab 05 resource group`, `Lab 05 SQL server`,
+  `Lab 05 SQL database`, `Lab 05 PostgreSQL host`, `Lab 05 PostgreSQL database`,
+  `Lab 05 Cosmos DB endpoint` and `Lab 05 Cosmos DB database`.
+
+Set `lab05.enabled` to `false` to deploy no Lab 05 environment.
+
+### Per subscription (`shared-deploy-lab.ps1`)
+
+Registers `Microsoft.Fabric`, `Microsoft.DocumentDB` and `Microsoft.CognitiveServices` once and logs
+each preferred region's Fabric capacity-unit quota against the labs in the subscription. It reports
+problems as warnings: each participant hook re-checks and fails only its own lab.
+
+## Access model
+
+| Principal | Scope | Access |
+| --- | --- | --- |
+| Participant | Own Fabric workspace | Contributor |
+| Participant | Own resource group | Azure **Reader** (read-only: lets `az login` find the subscription and shows the capacity state) |
+| Participant | Own Lab 06 accounts | Cosmos DB Built-in Data Contributor on database `cosmosbc`; Cognitive Services OpenAI User on the Foundry account |
+| Participant | Lab 05 resource group | Azure Reader; Cosmos DB Built-in Data Reader; SQL and PostgreSQL role `lab_participant` (read-only, granted by `setup_lab.py`) |
+| Console service principal | Event subscriptions | Owner (platform guarantee); sole capacity administrator and workspace Admin |
+| Organizer group | Lab 05 databases | SQL and PostgreSQL Entra administrator, Cosmos DB data contributor |
+| Organizers | Event subscriptions | Contributor (or the capacity suspend/resume and PostgreSQL start/stop actions) to run the lifecycle script |
+
+Participants never receive Owner or Contributor in Azure and are never capacity administrators, so
+they cannot pause, resume, resize or reassign their capacity or change any other resource in the
+portal. The console grants every participant Owner on their resource group and Reader on the
+subscription before `deploy-lab.ps1` runs. Every hook then checks each participant's effective roles
+across the event subscription, including roles held through Entra groups and roles inherited from
+management groups, against the table above. It removes the participant's direct assignments that are
+not in the table, anywhere in the subscription (including the console's Owner and subscription
+Reader and any role on another participant's group), and verifies the result. A role it cannot
+remove, because it comes through a group or from above the subscription, fails the hook before any
+credential is published: remove it at its source and rerun. Don't add organizer accounts as lab
+users, because the hooks would remove their direct roles in the event subscriptions. Read-only
+visibility stays within the participant's own group and the shared Lab 05 group; subscription Reader
+would show every other participant's resources and is not granted.
+`Invoke-BootcampLifecycle.ps1 -Action Status` repeats the check without changing anything, for
+example after the console reruns or recreates scopes.
+
+## Operator configuration
+
+Before importing the content pack:
+
+1. **Lab 05 organizers.** Create (or choose) an Entra security group of organizers and set its object
+   ID and display name in `bootcamp-settings.json` (`lab05.organizerGroupObjectId`,
+   `lab05.organizerGroupDisplayName`). PostgreSQL uses the display name as the role organizers sign in
+   with. Without it the global hook fails before any Azure call; set `lab05.enabled` to `false` to run
+   the bootcamp without Lab 05.
+2. **Lab 05 client networks.** `lab05.clientIpRanges` lists the IPv4 addresses or CIDR ranges that may
+   reach the Lab 05 databases. The default `"*"` accepts every public IPv4 address, which self-guided
+   participants working from anywhere need; Microsoft Entra sign-in and read-only roles still apply.
+   Replace it with your venue and organizer ranges if everyone works from known networks.
+3. **Session schedule.** Fill in the session table in the repository's root `Readme.md`: one row per
+   lab with its date and a time range in CET (UTC+1), for example `12:45–13:45 CET`. The repository
+   ships without dates.
+4. **Regions and density.** `preferredLocation` is `swedencentral, northeurope, westeurope`: all three
+   offer F2 and Database Hub performance monitoring. `labsPerSubscription` is 5 (see quota below).
+
+Commit the changes and import or re-import the content pack from the repository's `main` branch.
+Content imported from any repository other than `microsoft/MicroHack` is labelled `Testing`.
+
+## Schedule in the console
+
+Use the console's lab lifecycle wizard to deploy one lab per participant a few days before the first
+session, and to keep the environments until the last session ends. The wizard forecasts cost from
+`lab-defaults.json` (see [Cost](#cost-and-pausing)). Participant access to the dashboard, and the
+deletion of participant scopes when the event ends, are console features: confirm their dates and
+behavior in the console before the event. This repository does not enforce access dates; it controls
+only what is deployed and its paused or active state.
+
+The console then runs `global-event-deploy.ps1`, `shared-deploy-lab.ps1` per subscription and
+`deploy-lab.ps1` per participant. When it finishes, every capacity is paused and PostgreSQL is
+stopped. Deploy no more than seven days before the Lab 05 session, or run `Pause` again: Azure starts
+a stopped PostgreSQL server automatically after seven days.
+
+## Lifecycle runbook
+
+Run the lifecycle script from a clone of this repository with PowerShell 7.2 or later and Az.Accounts,
+signed in (`Connect-AzAccount`) as an organizer. Pass every event subscription; the script only
+touches resources the hooks tagged `bootcamp=agentic-data-bootcamp`, never creates, resizes or
+deletes anything, and skips resources already in the requested state.
 
 ```powershell
-$result = Invoke-Pester -Path tests\provisioning -Output Detailed -PassThru
-if ($result.Result -ne 'Passed') { throw 'Provisioning tests failed' }
-az bicep lint --file labautomation\foundry-core.bicep
-uv run --python 3.12 --with-requirements labautomation\mcp-time\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_mcp_time.py
+$subs = '<event subscription 1>', '<event subscription 2>'
+./labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Status -SubscriptionId $subs
+./labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Activate -SubscriptionId $subs
+./labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Pause -SubscriptionId $subs
 ```
 
-Tests invoke the real hook, substituting only platform/Azure external commands,
-including a simulated Storage/Search/Foundry data plane, and compile/inspect the ARM
-deployment artifact without deploying it. They
-exercise region input/order, standard first-run RG creation, existing-RG region
-checks, organizer gating, in-place reruns, platform scope
-and identity inputs, pre-existing RG metadata/access preservation, success-only
-credential publication, the pinned source archive, safe dataset sharding,
-indexer/query readiness, and declared keyless resources/models. Evaluation
-cases cover dataset/knowledge separation, toolbox attachment, exact file
-membership, failed/pending ingestion, query readiness, paginated reconciliation,
-partial upload recovery, conflicting assets and preservation of participant
-agent/toolbox versions. Network-policy
-regressions reproduce blocked Storage access, inspect the requested tag and
-network settings, and run both provisioning paths through all ten shards,
-100,000 indexed tickets, the expected 20-field schema and the known-ticket query.
-The Python test exercises MCP initialization, discovery of exactly one tool,
-an actual tool call returning a current UTC timestamp, unknown-tool errors,
-and the health endpoint over Streamable HTTP. The new resources still require
-an organizer's Azure deployment check, Tools UI check, and an agent tool call.
-Compilation checks schema/types, not subscription
-policy, live availability, quota or runtime endpoint contents.
+Add `-Scope Fabric` or `-Scope Lab05` to act on one part, `-EventName '<event>'` when a subscription
+holds several events, and `-WhatIf` to preview.
 
-A MicroHack hook run successfully deployed the shared ARM resources in one
-validation environment. **Not observed:** initial region exhaustion, actual
-Entra inference/RBAC propagation, runtime project endpoint, live Search/Storage
-upload, indexing and participant queries, trace ingestion through the
-`ProjectManagedIdentity` connection, participant dashboard rendering and
-retention of participant work across a live rerun. Whether the event's tenant
-controls honor the Storage tag and permit access also remains unverified. These
-require explicit authorization for an organizer-owned disposable environment.
-Do not equate the local tests or a content-pack import with those acceptance checks.
+| When | What | Command |
+| --- | --- | --- |
+| A few days before the first session | Deploy from the console | Lab lifecycle wizard |
+| After the deployment | Check states and participant access | `-Action Status` |
+| After the deployment (once) | Load and grant the Lab 05 data | [Lab 05 preparation](#lab-05-preparation) |
+| 15–30 minutes before a session of Lab 02, 03 or 04 | Resume the participants' capacities | `-Action Activate -Scope Fabric` |
+| 60–90 minutes before the Lab 05 session | Start PostgreSQL, then the workload | `-Action Activate -Scope Lab05`, then `labs/05-db-ai-engineering/scripts/lab-power.ps1 -Action Start` |
+| After each session | Pause everything | `labs/05-db-ai-engineering/scripts/lab-power.ps1 -Action Stop` (Lab 05), then `-Action Pause` |
+| After the event | Clean up | [Cleanup](#cleanup-after-the-event) |
 
-## Primary-source contract
+Labs 01 and 06 need no activation. Labs are self-guided: participants can work through any lab at
+any time, but labs on a paused capacity or a stopped server only run while you keep them active.
+Tell participants which lab to focus on in each session.
 
-- [Pinned contract research](https://github.com/JoranBergfeld/foundry-bootcamp/blob/4fe041e66afcafe248f69d8061680430827fa127/docs/research/microhack-contract.md).
-- [MicroHack hook and helper documentation](https://github.com/microsoft/MicroHack/blob/main/99-MicroHack-Template/labautomation/README.md)
-  and [template hook](https://github.com/microsoft/MicroHack/blob/main/99-MicroHack-Template/labautomation/deploy-lab.ps1),
-  read 2026-11-25. The research's MicroHack revision is
-  `2d3ab57256c930718b48df419ac051cfac24a317`; current public raw docs were also
-  checked, but GitHub API SAML enforcement prevented resolving a current SHA.
-- [Foundry account ARM schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.cognitiveservices/2025-06-01/accounts),
-  [project schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.cognitiveservices/2025-06-01/accounts/projects),
-  and [model deployment schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.cognitiveservices/2025-06-01/accounts/deployments).
-- [Current models](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure),
-  [retirement schedule](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule),
-  [quota and limits](https://learn.microsoft.com/en-us/azure/foundry/openai/quotas-limits)
-  and [Foundry User role](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/ai-machine-learning#foundry-user).
-- [Foundry AI Search tool keyless roles](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/ai-search),
-  [AI Search RBAC](https://learn.microsoft.com/en-us/azure/search/search-security-rbac)
-  and [Entra trace ingestion](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-ingestion-entra-authentication),
-  read 2026-11-25.
-- [Blob indexer CSV parsing](https://learn.microsoft.com/en-us/azure/search/search-how-to-index-azure-blob-csv),
-  [managed-identity Storage access](https://learn.microsoft.com/en-us/azure/search/search-howto-managed-identities-storage)
-  and [indexer status](https://learn.microsoft.com/en-us/azure/search/search-monitor-indexers),
-  read 2026-11-25.
+## Lab 05 preparation
+
+Do this once after the console deployment, from a clone of this repository on a machine with
+PowerShell 7, the Azure CLI, Python 3.11 or later and the Microsoft ODBC Driver 18 for SQL Server,
+signed in to the Azure CLI as a member of the organizer group:
+
+```powershell
+cd labs/05-db-ai-engineering
+python -m venv .venv; .venv/Scripts/python -m pip install -r workload/requirements.txt   # macOS/Linux: .venv/bin/python
+az login --tenant <tenant-id>
+./scripts/use-console-environment.ps1 -SubscriptionId <subscription of the Lab 05 resource group>
+pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Activate -Scope Lab05 -SubscriptionId <same subscription>
+.venv/Scripts/python scripts/setup_lab.py --participants-from-azure
+.venv/Scripts/python scripts/smoke_test.py
+pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Pause -Scope Lab05 -SubscriptionId <same subscription>
+```
+
+`use-console-environment.ps1` writes the organizer settings (`.env.lab`) from the deployed resources.
+`setup_lab.py --participants-from-azure` loads the data, enables Database Hub monitoring and grants
+read-only SQL and PostgreSQL access to every participant who holds the hook's Reader assignment on
+the Lab 05 resource group. Rerun it after adding participants. The lab's
+[facilitator guide](../labs/05-db-ai-engineering/docs/facilitator-guide.md) covers the event day, the
+workload and troubleshooting.
+
+## Prerequisites
+
+### Fabric tenant settings
+
+A Fabric administrator sets these in the admin portal's tenant settings. Changes can take up to
+15 minutes to apply.
+
+| Setting | Enable for | Needed by |
+| --- | --- | --- |
+| **Service principals can call Fabric public APIs** | A security group that contains the console service principal | `deploy-lab.ps1`: capacities, workspaces, role assignments |
+| **Service principals can create workspaces, connections, and deployment pipelines** | The same group | `deploy-lab.ps1`: `POST /v1/workspaces` |
+| **Create workspaces**, if your tenant restricts it | The same group | `deploy-lab.ps1` |
+| **Users can create Fabric items** | Lab users | Labs 02 and 03 |
+| **Users can access data stored in OneLake with apps external to Fabric** | Lab users | Lab 03 uploads its CSV files through the OneLake APIs |
+| **Users can use Copilot and other features powered by Azure OpenAI** (plus cross-geo processing if the capacity region has no Azure OpenAI) | Lab users | Lab 02 data agent and Prep data for AI; Lab 03 optional Project Osmos |
+| **Semantic Model Execute Queries REST API**, **Users can use the Power BI Model Context Protocol server endpoints (preview)** | Lab users | Lab 02 validation and data questions; Lab 03 optional semantic model |
+| **Users can access the Database hub (preview)** | Lab users | Lab 05 |
+
+### Licenses and seats
+
+- `groups: ["M365-E5-Users"]` assigns Microsoft 365 E5, which includes Power BI Pro. Semantic models and
+  reports on a capacity smaller than F64 need Pro (Labs 02 and 03); the lakehouse, notebooks and
+  pipelines need only the free Fabric license. The console adds the license surcharge to its forecast.
+- **GitHub Copilot seats are arranged separately.** `groups` deliberately has no `GHCPUsers` entry.
+  Labs 01, 02, 03, 05 and 06 use GitHub Copilot. Participants sign in to Copilot with the GitHub account
+  that holds their seat and use the lab account for Azure and Fabric. AI credits are provided.
+- Microsoft 365 Copilot (optional step in Lab 02) is not part of E5 and is not provisioned.
+
+### Azure subscriptions and quota
+
+- The console's service principal is Owner of each subscription (platform guarantee).
+- **Fabric capacity units**: an F2 uses 2 CU. With `labsPerSubscription: 5` each subscription needs
+  10 CU in the region where its labs land. The shared hook logs the limit; request an increase before
+  the event. The ARM error code Fabric returns when the quota is exhausted has not been observed, so a
+  quota failure might fail a lab instead of moving it to the next region.
+- **Models**: per participant, 10 capacity units of `gpt-5.4-mini` and of `text-embedding-3-small`
+  (GlobalStandard). Check access and quota with
+  `az cognitiveservices usage list --location <region> --subscription <id>`.
+- **Lab 05** (global subscription only): 2 Standard Ddsv5 vCores for PostgreSQL and 2 serverless Gen5
+  vCores for SQL.
+- Default per-region limits on Cosmos DB and Foundry accounts per subscription are well above 5.
+
+### Network and policy
+
+The Lab 05 and Lab 06 resources request public network access and carry the tag
+`SecurityControl=Ignore`, which some managed MicroHack tenants honor to keep public endpoints open.
+Azure Policy that forces `publicNetworkAccess = Disabled` on Azure SQL, PostgreSQL or Cosmos DB blocks
+those labs; request an exemption or use other subscriptions. Data access stays Entra only.
+
+## Cost and pausing
+
+| Resource | Running | Paused or stopped |
+| --- | --- | --- |
+| Fabric F2 (per participant) | $0.19 per CU-hour in Sweden Central and North Europe, $0.22 in West Europe: **$9.12 per day** | No capacity charge. OneLake storage of the workspace items is still billed. Nothing runs and Fabric does not resume it by itself. |
+| Lab 06 Cosmos DB serverless (per participant) | Request units used plus storage | Cannot pause; idle cost is storage only |
+| Lab 06 Foundry deployments (per participant) | Tokens used | No idle charge |
+| Lab 05 PostgreSQL, Standard_D2ds_v5 | $5.09 per day | Storage and backups, about $0.15 per day. **Azure starts it again after 7 days stopped.** |
+| Lab 05 Azure SQL Database serverless | About $0.57 per vCore-hour actually used | Pauses itself after 60 minutes without connections; storage about $0.03 per day |
+| Lab 05 Cosmos DB, 2 × 400 RU/s | $0 with the free tier, otherwise $1.54 per day | Cannot pause |
+
+Retail list prices in USD (Azure retail prices API, November 2026). Pausing is not free: storage
+keeps billing, a stopped PostgreSQL server restarts after seven days, and Cosmos DB never pauses.
+
+`lab-defaults.json` forecasts the worst case, with everything running all day:
+
+- `estimatedDailyCostsUsd` = **9.62** per participant: the F2 ($9.12) plus a $0.50 allowance for
+  Lab 06 requests and tokens.
+- `estimatedGlobalDeploymentDailyCostsUsd` = **7** for the event: PostgreSQL running ($5.09), Cosmos DB
+  without the free tier ($1.54) and light SQL use. A value above 5 is also what makes the console run
+  the global hook.
+- `estimatedSharedDeploymentDailyCostsUsd` = 0: the shared hook creates nothing.
+
+Days on which everything stays paused cost a small fraction of the forecast.
+
+## Cleanup after the event
+
+- **Participant resource groups** (capacities and Lab 06 accounts): the console deletes participant
+  scopes when the event ends. Foundry accounts are soft-deleted; purge them if you need the names.
+- **The Lab 05 resource group** is not a participant scope: the global hook creates it in the event's
+  lowest-GUID subscription. Delete it yourself if the console does not:
+  `az group delete --name rg-agentic-data-lab05-<hash> --subscription <subscription>`.
+- **Fabric workspaces are not Azure resources and remain.** Deleting a capacity soft-deletes the items
+  in its workspaces. A Fabric administrator opens **Govern > Workspaces**, filters on `agentic-data-`
+  (the description names each workspace's event and participant), gives themselves the Admin role and
+  deletes each workspace, or the console service principal, which is Admin of every lab workspace,
+  calls `DELETE https://api.fabric.microsoft.com/v1/workspaces/<workspace ID>`. Deleted workspaces stay
+  restorable for the tenant's retention period (seven days by default).
+
+## Local testing
+
+The offline tests need PowerShell 7 and Pester 5 or later:
+
+```powershell
+Invoke-Pester ./tests
+```
+
+They run the hooks and the lifecycle script against an in-memory stand-in for the Azure Resource
+Manager and Fabric APIs (`tests/provisioning/FakeCloud.ps1`): the console contract, participant access,
+isolation between participants, pause after provisioning, rerun idempotence and lifecycle actions.
+`az bicep build --file labautomation/participant.bicep` and `labautomation/lab05-shared.bicep` check the
+templates. For a live test, use the [`adminpwsh`](https://github.com/qxsch/adminpwsh) container as the
+MicroHack README describes, sign in yourself, set `$env:MHH_EVENTID`, and pass **another** test user's
+object ID as the participant: the hook refuses a participant that is also the deploying identity.
+
+## Limitations and open items
+
+- Nothing here has been deployed live. Run a pilot event: tenant settings, quota, licenses, model
+  availability and the console's own RBAC behavior have not been proven together.
+- If the console re-grants participant roles after the hooks run, participants regain access until the
+  next rerun. `-Action Status` reports any participant holding more than Reader.
+- Lab 05: Database Hub's SQL performance page documents subscription-level Reader, which is not granted
+  (it would expose other participants' resources). The lab falls back to Azure Monitor metrics.
+- Lab 02: the presenter's Rayfin app demo needs Fabric App items (preview) and an F8 or larger demo
+  capacity, and publishing the data agent needs Microsoft 365 Copilot licenses. Neither is provisioned;
+  both steps are optional in the self-guided lab.
+- Lab 03: optional Challenge 5 (Project Osmos) needs a second workspace on its own capacity, which is
+  not provisioned.
+- Lab 04 is a placeholder that uses only the participant's F2 and workspace.

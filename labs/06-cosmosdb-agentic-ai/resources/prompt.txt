@@ -1,0 +1,34 @@
+Non GHCP, Init:
+
+00a. Create new folder bootcamp-cosmosdb, open folder in Visual Studio Code and open GHCP chat
+
+GHCP, Init:
+
+00b. Create new folder .github and copy the constitution file .github/copilot-instructions.md from this lab's folder (labs/06-cosmosdb-agentic-ai in the bootcamp's Student ZIP, or https://github.com/Natethebuilder/agentic-data-bootcamp/blob/main/labs/06-cosmosdb-agentic-ai/.github/copilot-instructions.md) into it
+00c. Install the extension "Live Server" (Ritwick Dey, ritwickdey.LiveServer) via the Extensions view, or run code --install-extension ritwickdey.LiveServer.
+00d. Fill in the values from your lab dashboard. They are used in all remaining steps:
+COSMOS_ACCOUNT_NAME = "<<CosmosAccountName, e.g. cosmosbc-akxrmfe6rcnty>>"
+COSMOS_DATABASE = "<<CosmosDatabase, e.g. cosmosbc>>"
+FOUNDRY_ENDPOINT = "<<FoundryEndpoint, e.g. https://cosmosbc-akxrmfe6rcnty.services.ai.azure.com>>"
+CHAT_DEPLOYMENT = "<<ChatDeploymentName, e.g. gpt-5.4-mini>>"
+
+GHCP, Connectivity:
+
+01. Read the constitution in folder .github. Discuss its main choices and trade-offs with me. Don't deploy anything yet.
+02. Ask me to sign in to the Azure CLI myself with my lab account (az login). Never ask for, show or store my password. In the remaining of the hackathon, this account will be used to authenticate to Azure and the Foundry and Cosmos DB endpoints. Don't output other users in the chat.
+03. Check for connectivity to Cosmos DB account "<COSMOS_ACCOUNT_NAME from 00d>" (endpoint https://<COSMOS_ACCOUNT_NAME from 00d>.documents.azure.com:443/) and db name "<COSMOS_DATABASE from 00d>". List all containers in database.
+04. Check for connectivity to Foundry endpoint <FOUNDRY_ENDPOINT from 00d> by asking what is the capital of France using model deployment "<CHAT_DEPLOYMENT from 00d>". Use the Entra token with audience https://cognitiveservices.azure.com
+
+GHCP, GUI:
+
+05. Create new folder chatapp where all files shall be deployed
+06. Create a simple chat GUI with a mock bot in folder chatapp. Give me back URL that I can use in my browser.
+07. Connect the chat to the real LLM and keep the conversation history in Cosmos DB.
+
+GHCP, product store:
+
+08. Vectorize the product file in products.sample.json and add this to products container in Cosmos DB. Use embeddingsmodel "text-embedding-3-small" in Foundry endpoint <FOUNDRY_ENDPOINT from 00d>
+09. Create a CosmosDBadmin.html that gives me an overview of the chats and products containers and how they are configured
+10. Connect index.html GUI to vectorized Cosmos DB container such that I can ask questions
+11. Pimp the website. Make it look like a real outdoor and bike store.
+12. It is winter, can you give the bike store a bit of a winter vibe?

@@ -1,3 +1,5 @@
-# Solution 04: Deploy it
+# Solution 04: Placeholder
 
-Follow the participant [lab guide](../labs/04-deploy/README.md).
+**[Home](../Readme.md)** - [Previous Solution](solution-03.md) - [Next Solution](solution-05.md)
+
+Lab 04 has no content yet.

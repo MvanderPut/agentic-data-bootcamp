@@ -1,8 +1,32 @@
-# Challenge 05: Integrate it
+# Challenge 05: Lab 05 - AI-assisted database engineering
 
-Integrate an agent with another application or service.
+**[Home](../Readme.md)** - [Previous Challenge](challenge-04.md) - [Next Challenge](challenge-06.md)
 
-This lab is independent and does not require work from another lab. Download and
-extract the Student ZIP, then read the
-[participant guide](../labs/05-integrate/README.md) at
-`labs/05-integrate/README.md`, including its prerequisites, before starting.
+## Goal
+
+Customers say checkout pages are slow. Find the database under pressure, work out which query causes
+it, improve it with GitHub Copilot as your pair, and prove the improvement with evidence:
+**monitor → investigate → optimize → verify**, on Azure SQL Database, Azure Database for PostgreSQL or
+Azure Cosmos DB.
+
+## When it runs
+
+During its session: the organizers start the shared PostgreSQL server and the background workload
+for it. The databases are shared and read-only for you, so nothing you try can break them.
+
+## Actions
+
+Download and extract the Student ZIP, then follow the
+[participant guide](../labs/05-db-ai-engineering/docs/participant-guide.md) at
+`labs/05-db-ai-engineering/docs/participant-guide.md`
+([online](https://github.com/Natethebuilder/agentic-data-bootcamp/blob/main/labs/05-db-ai-engineering/docs/participant-guide.md)).
+Open the `labs/05-db-ai-engineering` folder in VS Code.
+
+* Step 1, monitor: find the resource under pressure in Database Hub or the Azure portal metrics.
+* Step 2, investigate and optimize: choose Track A (SQL), B (PostgreSQL) or C (Cosmos DB).
+* Step 3, verify: same rows, less work, and what Copilot observed versus inferred.
+
+## Success criteria
+
+* Your track's proof reports `PASS` or the same rows with fewer logical reads, buffers or request units.
+* You can explain the trade-offs of your change and where Copilot was right or wrong.

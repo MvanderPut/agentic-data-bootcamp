@@ -1,8 +1,12 @@
-# Challenge 04: Deploy it
+# Challenge 04: Lab 04 - Placeholder
 
-Deploy an agent in the shared participant environment.
+**[Home](../Readme.md)** - [Previous Challenge](challenge-03.md) - [Next Challenge](challenge-05.md)
 
-This lab is independent and does not require work from another lab. Download and
-extract the Student ZIP, then read the
-[participant guide](../labs/04-deploy/README.md) at
-`labs/04-deploy/README.md`, including its prerequisites, before starting.
+## Goal
+
+This lab's content has not been published yet. Your organizers will announce it before its session.
+
+## When it runs
+
+It will use only your Fabric workspace and its F2 capacity from Lab 00. See
+[labs/04-placeholder/README.md](../labs/04-placeholder/README.md).

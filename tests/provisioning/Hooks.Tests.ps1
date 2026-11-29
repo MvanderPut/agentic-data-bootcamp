@@ -1,0 +1,368 @@
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'FakeCloud.ps1')
+    $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
+    $script:Automation = Join-Path $script:Root 'labautomation'
+    $script:Sub = '00000000-0000-0000-0000-000000000001'
+    $script:P1 = '00000000-0000-0000-0000-000000000011'
+    $script:P2 = '00000000-0000-0000-0000-000000000012'
+    $script:Reader = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+    $script:Owner = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+    $script:OpenAiUser = $global:FakeOpenAiUserRoleId
+    $global:FakeContextSubscription = $script:Sub
+
+    function Invoke-ParticipantHook([string]$Participant, [string]$ResourceGroup, [string]$Type = 'resourcegroup') {
+        & (Join-Path $script:Automation 'deploy-lab.ps1') -DeploymentType $Type -SubscriptionId $script:Sub `
+            -ResourceGroupName $ResourceGroup -PreferredLocation 'swedencentral, northeurope' -AllowedEntraUserIds $Participant
+    }
+    function Get-Credential($Output) {
+        @($Output | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('HackboxCredential') } | ForEach-Object { $_.HackboxCredential })
+    }
+    function Get-ParamContract([string]$Path) {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
+        foreach ($parameter in $ast.ParamBlock.Parameters) {
+            $attribute = $parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'Parameter' }
+            $mandatory = @($attribute | ForEach-Object { $_.NamedArguments } | Where-Object ArgumentName -eq 'Mandatory')
+            [pscustomobject]@{
+                Name        = $parameter.Name.VariablePath.UserPath
+                Type        = $parameter.StaticType.Name
+                Mandatory   = [bool]($mandatory.Count -gt 0 -and ($mandatory[0].ExpressionOmitted -or $mandatory[0].Argument.Extent.Text -eq '$true'))
+                ValidateSet = (@($parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' } |
+                            ForEach-Object { $_.PositionalArguments.Value }) -join ',')
+            }
+        }
+    }
+    function Copy-Automation([hashtable]$Lab05) {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
+        Copy-Item -Recurse $script:Automation $folder
+        @{ lab05 = $Lab05 } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $folder 'bootcamp-settings.json')
+        $folder
+    }
+    function Invoke-GlobalHook([string]$Folder, [string[]]$Participants = @($script:P1, $script:P2)) {
+        & (Join-Path $Folder 'global-event-deploy.ps1') -SubscriptionId $script:Sub -PreferredLocation @('swedencentral') `
+            -AllowedEntraUserIds $Participants
+    }
+    # Every Azure role the participant holds must sit in their own group: Reader on it, model access below it.
+    function Assert-OnlyOwnGroupAccess([string]$Participant, [string]$ResourceGroup) {
+        $own = "/subscriptions/$($script:Sub)/resourceGroups/$ResourceGroup"
+        $roles = @(Get-FakeParticipantRole $Participant)
+        @($roles | Where-Object { $_.Role -eq $script:Reader -and $_.Scope -eq $own }).Count | Should -Be 1
+        @($roles | Where-Object { $_.Role -eq $script:OpenAiUser -and $_.Scope -like "$own/providers/Microsoft.CognitiveServices/accounts/*" }).Count | Should -Be 1
+        $roles.Count | Should -Be 2
+    }
+    $script:ValidLab05 = @{
+        enabled = $true; organizerGroupObjectId = '00000000-0000-0000-0000-0000000000bb'
+        organizerGroupDisplayName = 'Bootcamp Organizers'; clientIpRanges = @('*')
+    }
+}
+
+Describe 'Lab 00 provisioning hooks' {
+BeforeEach {
+    New-FakeCloud
+    Mock Invoke-WebRequest { Invoke-FakeRequest -Method $Method -Uri $Uri -Body $Body }
+    Mock Start-Sleep {}
+    Mock Write-Host {}
+    Mock Write-Warning {}
+}
+
+Describe 'MicroHack console contract' {
+    It 'keeps the documented deploy-lab.ps1 parameter block' {
+        $contract = @(Get-ParamContract (Join-Path $script:Automation 'deploy-lab.ps1'))
+        ($contract.Name -join ',') | Should -Be 'DeploymentType,SubscriptionId,ResourceGroupName,PreferredLocation,AllowedEntraUserIds'
+        ($contract.Type -join ',') | Should -Be 'String,String,String,String[],String[]'
+        ($contract.Mandatory -join ',') | Should -Be 'True,True,False,False,False'
+        $contract[0].ValidateSet | Should -Be 'subscription,resourcegroup,resourcegroup-with-subscriptionowner'
+    }
+
+    It 'keeps the documented shared-deploy-lab.ps1 parameter block' {
+        $contract = @(Get-ParamContract (Join-Path $script:Automation 'shared-deploy-lab.ps1'))
+        ($contract.Name -join ',') | Should -Be 'SubscriptionId,PreferredLocation,AllowedEntraUserIds'
+        ($contract.Type -join ',') | Should -Be 'String,String,String[]'
+        ($contract.Mandatory -join ',') | Should -Be 'True,True,False'
+    }
+
+    It 'keeps the exact global-event-deploy.ps1 signature the console requires before running it' {
+        $contract = @(Get-ParamContract (Join-Path $script:Automation 'global-event-deploy.ps1'))
+        ($contract.Name -join ',') | Should -Be 'SubscriptionId,PreferredLocation,AllowedEntraUserIds'
+        ($contract.Type -join ',') | Should -Be 'String,String[],String[]'
+        ($contract.Mandatory -join ',') | Should -Be 'True,True,False'
+    }
+
+    It 'uses only lab-defaults keys from the MicroHack schema, enables the global hook and requests no Copilot seats' {
+        $defaults = Get-Content (Join-Path $script:Automation 'lab-defaults.json') -Raw | ConvertFrom-Json -AsHashtable
+        $allowed = '$schema', 'Quality', 'groups', 'deploymentType', 'labsPerSubscription', 'preferredLocation',
+            'estimatedDailyCostsUsd', 'estimatedSharedDeploymentDailyCostsUsd', 'estimatedGlobalDeploymentDailyCostsUsd', 'contentPreparation'
+        foreach ($key in $defaults.Keys) { $key | Should -BeIn $allowed }
+        foreach ($key in $defaults.contentPreparation.Keys) {
+            $key | Should -BeIn 'variants', 'defaultVariant', 'alwaysRemove', 'variantRemovals', 'variantRenames', 'studentZipExclusions', 'coachZipExclusions', 'banners'
+        }
+        $defaults.groups | Should -Not -Contain 'GHCPUsers'
+        $defaults.groups | Should -Contain 'M365-E5-Users'
+        $defaults.deploymentType | Should -Be 'resourcegroup'
+        $defaults.estimatedGlobalDeploymentDailyCostsUsd | Should -BeGreaterThan 5
+    }
+
+    It 'never asks the region-fallback helper to grant Owner and never signs in or switches context' {
+        foreach ($file in 'deploy-lab.ps1', 'global-event-deploy.ps1', 'shared-deploy-lab.ps1') {
+            $text = Get-Content (Join-Path $script:Automation $file) -Raw
+            $code = ($text -split "`n" | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+            $code | Should -Not -Match '-RgOwnerEntraObjectIds'
+            $code | Should -Not -Match 'Connect-AzAccount|Set-AzContext|az login'
+        }
+    }
+}
+
+Describe 'deploy-lab.ps1: one participant' {
+    It 'provisions F2, workspace and Lab 06, leaves only Reader on the group and pauses the capacity' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        $output = Invoke-ParticipantHook $script:P1 'rg-p1'
+
+        $global:FakeCloud.Deployments.Count | Should -Be 1
+        $global:FakeCloud.Deployments[0].Kind | Should -Be 'RegionFallback'
+        $global:FakeCloud.Deployments[0].Bound | Should -Not -Contain 'RgOwnerEntraObjectIds'
+        $capacity = @($global:FakeCloud.Capacities.Values)[0]
+        $capacity.State | Should -Be 'Paused'
+        @($capacity.Admins) | Should -Be @($global:FakeSpObjectId)
+
+        $workspace = @($global:FakeCloud.Workspaces.Values)
+        $workspace.Count | Should -Be 1
+        $workspace[0].CapacityId | Should -Be $capacity.FabricId
+        $workspace[0].Roles.Count | Should -Be 1
+        $workspace[0].Roles[0].role | Should -Be 'Contributor'
+        $workspace[0].Roles[0].principal.id | Should -Be $script:P1
+
+        Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
+
+        $credentials = Get-Credential $output
+        $credentials.name | Should -Be @('Fabric workspace', 'Fabric workspace URL', 'Fabric workspace role', 'Fabric capacity',
+            'Fabric capacity SKU', 'Fabric capacity region', 'Region', 'CosmosAccountName', 'CosmosEndpoint', 'CosmosDatabase',
+            'FoundryEndpoint', 'OpenAIEndpoint', 'ChatDeploymentName', 'EmbeddingDeploymentName', 'EmbeddingDimensions')
+        ($credentials | Where-Object name -eq 'Fabric workspace').value | Should -Be $workspace[0].DisplayName
+        ($credentials | Where-Object name -eq 'Fabric capacity').note | Should -Match 'Paused until your organizers activate it'
+        ($credentials | Where-Object name -eq 'Fabric capacity SKU').value | Should -Be 'F2'
+    }
+
+    It 'skips preferred regions without F2 before the helper can recycle the group' {
+        New-FakeCloud -F2Regions @('northeurope')
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+        $global:FakeCloud.Deployments[0].Regions | Should -Be @('northeurope')
+    }
+
+    It 'reruns in place, reuses the workspace and role and keeps an activated capacity Active' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+        $capacity = @($global:FakeCloud.Capacities.Values)[0]
+        $capacity.State = 'Active'
+        $global:FakeCloud.Calls.Clear()
+        $global:FakeCloud.Deployments.Clear()
+
+        $output = Invoke-ParticipantHook $script:P1 'rg-p1'
+
+        $global:FakeCloud.Deployments.Count | Should -Be 1
+        $global:FakeCloud.Deployments[0].Kind | Should -Be 'InPlace'
+        $capacity.State | Should -Be 'Active'
+        @($global:FakeCloud.Calls | Where-Object { $_ -match 'suspend$' }).Count | Should -Be 0
+        @($global:FakeCloud.Calls | Where-Object { $_ -eq 'POST /v1/workspaces' }).Count | Should -Be 0
+        @($global:FakeCloud.Calls | Where-Object { $_ -match '^POST /v1/workspaces/.+/roleAssignments$' }).Count | Should -Be 0
+        @($global:FakeCloud.Workspaces.Values).Count | Should -Be 1
+        Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
+        ((Get-Credential $output) | Where-Object name -eq 'Fabric capacity').note | Should -Match 'Active'
+    }
+
+    It 'resumes a paused capacity for the update and pauses it again afterwards' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+        $global:FakeCloud.StatesAtDeploy.Clear()
+
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+
+        $global:FakeCloud.StatesAtDeploy | Should -Be @('Active')
+        @($global:FakeCloud.Capacities.Values)[0].State | Should -Be 'Paused'
+    }
+
+    It 'ends paused when the capacity was still resuming as the run started' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+        $capacity = @($global:FakeCloud.Capacities.Values)[0]
+        $capacity.State = 'Resuming'
+        $capacity.Then = 'Active'
+
+        $output = Invoke-ParticipantHook $script:P1 'rg-p1'
+
+        $capacity.State | Should -Be 'Paused'
+        ((Get-Credential $output) | Where-Object name -eq 'Fabric capacity').note | Should -Match 'Paused until'
+    }
+
+    It 'never assigns the workspace to a same-named capacity in another region' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+        $capacity = @($global:FakeCloud.Capacities.Values)[0]
+        $global:FakeCloud.ExtraFabricCapacities.Add(@{ id = [guid]::NewGuid().ToString(); displayName = $capacity.Name; sku = 'F2'
+                region = 'North Europe'; state = 'Active' })
+        $global:FakeCloud.FabricListDelay = 1
+
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+
+        @($global:FakeCloud.Workspaces.Values)[0].CapacityId | Should -Be $capacity.FabricId
+    }
+
+    It 'publishes nothing and still pauses the capacity when the workspace cannot be created' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        $global:FakeCloud.FailWorkspaceCreate = $true
+        $script:output = $null
+        { $script:output = Invoke-ParticipantHook $script:P1 'rg-p1' } | Should -Throw '*Service principals can create workspaces*'
+        Get-Credential $script:output | Should -BeNullOrEmpty
+        @($global:FakeCloud.Capacities.Values)[0].State | Should -Be 'Paused'
+    }
+
+    It 'fails without credentials when the participant inherits a role it cannot remove' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Add-FakeRoleAssignment '/providers/Microsoft.Management/managementGroups/event' $script:Owner $script:P1 | Out-Null
+        $script:output = $null
+        { $script:output = Invoke-ParticipantHook $script:P1 'rg-p1' } | Should -Throw '*keeps Azure access beyond read-only*'
+        Get-Credential $script:output | Should -BeNullOrEmpty
+        @($global:FakeCloud.Capacities.Values).Count | Should -Be 0
+    }
+
+    It 'fails without credentials when the participant holds a role through a group' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        $group = '00000000-0000-0000-0000-0000000000cc'
+        $global:FakeCloud.GroupMembers[$group] = @($script:P1)
+        Add-FakeRoleAssignment "/subscriptions/$($script:Sub)/resourceGroups/rg-other" $script:Owner $group -PrincipalType Group | Out-Null
+        $script:output = $null
+        { $script:output = Invoke-ParticipantHook $script:P1 'rg-p1' } | Should -Throw "*beyond read-only*(group $group)*"
+        Get-Credential $script:output | Should -BeNullOrEmpty
+        @($global:FakeCloud.RoleAssignments | Where-Object { $_.properties.principalId -eq $group }).Count | Should -Be 1
+    }
+
+    It 'removes direct roles elsewhere in the subscription, including Reader on another participant''s group' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        New-FakePlatformLab $script:Sub 'rg-p2' $script:P2
+        Add-FakeRoleAssignment "/subscriptions/$($script:Sub)/resourceGroups/rg-p2" $script:Reader $script:P1 | Out-Null
+
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+
+        Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
+    }
+
+    It 'keeps participants who share a subscription apart' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        New-FakePlatformLab $script:Sub 'rg-p2' $script:P2
+        $first = Get-Credential (Invoke-ParticipantHook $script:P1 'rg-p1')
+        $second = Get-Credential (Invoke-ParticipantHook $script:P2 'rg-p2')
+
+        @($global:FakeCloud.Capacities.Keys).Count | Should -Be 2
+        @($global:FakeCloud.Workspaces.Values).Count | Should -Be 2
+        ($first | Where-Object name -eq 'Fabric workspace').value | Should -Not -Be ($second | Where-Object name -eq 'Fabric workspace').value
+        ($first | Where-Object name -eq 'Fabric capacity').value | Should -Not -Be ($second | Where-Object name -eq 'Fabric capacity').value
+        foreach ($workspace in $global:FakeCloud.Workspaces.Values) { $workspace.Roles.Count | Should -Be 1 }
+        Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
+        Assert-OnlyOwnGroupAccess $script:P2 'rg-p2'
+    }
+
+    It 'removes subscription Owner for subscription deployments and names the derived group' {
+        Add-FakeRoleAssignment "/subscriptions/$($script:Sub)" $script:Owner $script:P1 | Out-Null
+        $credentials = Get-Credential (Invoke-ParticipantHook $script:P1 '' 'subscription')
+
+        $group = ($credentials | Where-Object name -eq 'Lab Resource Group').value
+        $group | Should -Match '^rg-agentic-data-[0-9a-f]{12}$'
+        Assert-OnlyOwnGroupAccess $script:P1 $group
+    }
+
+    It 'refuses a participant that is the deploying identity' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $global:FakeSpObjectId
+        { Invoke-ParticipantHook $global:FakeSpObjectId 'rg-p1' } | Should -Throw '*deploying identity is also a participant*'
+    }
+}
+
+Describe 'global-event-deploy.ps1: the shared Lab 05 environment' {
+    It 'fails before any Azure call when no organizer group is configured' {
+        $lab05 = @{} + $script:ValidLab05
+        $lab05.organizerGroupObjectId = ''
+        { Invoke-GlobalHook (Copy-Automation $lab05) } | Should -Throw '*needs an organizer group*'
+        $global:FakeCloud.Calls.Count | Should -Be 0
+    }
+
+    It 'deploys nothing when Lab 05 is disabled' {
+        $lab05 = @{} + $script:ValidLab05
+        $lab05.enabled = $false
+        Invoke-GlobalHook (Copy-Automation $lab05) | Should -BeNullOrEmpty
+        $global:FakeCloud.Calls.Count | Should -Be 0
+    }
+
+    It 'deploys once, leaves PostgreSQL stopped and gives participants read-only access to its group only' {
+        $output = Invoke-GlobalHook (Copy-Automation $script:ValidLab05)
+
+        $global:FakeCloud.Deployments[0].Kind | Should -Be 'RegionFallback'
+        $global:FakeCloud.Deployments[0].Bound | Should -Not -Contain 'RgOwnerEntraObjectIds'
+        @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
+        @($global:FakeCloud.Cosmos.Values)[0].FreeTier | Should -BeTrue
+        foreach ($participant in $script:P1, $script:P2) {
+            $roles = @(Get-FakeParticipantRole $participant)
+            $roles.Count | Should -Be 1
+            $roles[0].Role | Should -Be $script:Reader
+            $roles[0].Scope | Should -Match '/resourceGroups/rg-agentic-data-lab05-[0-9a-f]{12}$'
+        }
+        (Get-Credential $output).name | Should -Be @('Lab 05 resource group', 'Lab 05 SQL server', 'Lab 05 SQL database',
+            'Lab 05 PostgreSQL host', 'Lab 05 PostgreSQL database', 'Lab 05 Cosmos DB endpoint', 'Lab 05 Cosmos DB database')
+    }
+
+    It 'keeps each participant''s own group Reader and model access on a rerun' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
+
+        Invoke-GlobalHook (Copy-Automation $script:ValidLab05) | Out-Null
+
+        $roles = @(Get-FakeParticipantRole $script:P1)
+        $roles.Count | Should -Be 3
+        @($roles | Where-Object { $_.Role -eq $script:Reader -and $_.Scope -match '/resourceGroups/rg-agentic-data-lab05-' }).Count | Should -Be 1
+        @($roles | Where-Object { $_.Scope -like "/subscriptions/$($script:Sub)/resourceGroups/rg-p1*" }).Count | Should -Be 2
+    }
+
+    It 'stops a server that a failed first deployment left running and reports the failure' {
+        $global:FakeCloud.FailAfterPostgres = $true
+        $script:output = $null
+        { $script:output = Invoke-GlobalHook (Copy-Automation $script:ValidLab05) } | Should -Throw '*after creating PostgreSQL*'
+        Get-Credential $script:output | Should -BeNullOrEmpty
+        @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
+    }
+
+    It 'keeps PostgreSQL running on a rerun when the organizers started it' {
+        $folder = Copy-Automation $script:ValidLab05
+        Invoke-GlobalHook $folder | Out-Null
+        $server = @($global:FakeCloud.Postgres.Values)[0]
+        $server.State = 'Ready'
+        $global:FakeCloud.Deployments.Clear()
+
+        Invoke-GlobalHook $folder | Out-Null
+
+        $global:FakeCloud.Deployments[0].Kind | Should -Be 'InPlace'
+        $server.State | Should -Be 'Ready'
+    }
+
+    It 'starts a stopped server for the update and stops it again' {
+        $folder = Copy-Automation $script:ValidLab05
+        Invoke-GlobalHook $folder | Out-Null
+        $global:FakeCloud.StatesAtDeploy.Clear()
+
+        Invoke-GlobalHook $folder | Out-Null
+
+        $global:FakeCloud.StatesAtDeploy | Should -Be @('Ready')
+        @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
+    }
+}
+
+Describe 'shared-deploy-lab.ps1' {
+    It 'registers the participant providers once and creates nothing' {
+        $global:FakeCloud.Providers['Microsoft.Fabric'] = 'NotRegistered'
+        $global:FakeCloud.Providers['Microsoft.DocumentDB'] = 'NotRegistered'
+        $output = & (Join-Path $script:Automation 'shared-deploy-lab.ps1') -SubscriptionId $script:Sub `
+            -PreferredLocation 'swedencentral, northeurope' -AllowedEntraUserIds @($script:P1, $script:P2)
+        $output | Should -BeNullOrEmpty
+        Should -Invoke Write-Warning -Times 0 -Exactly
+        $global:FakeCloud.Providers['Microsoft.Fabric'] | Should -Be 'Registered'
+        $global:FakeCloud.Providers['Microsoft.DocumentDB'] | Should -Be 'Registered'
+        @($global:FakeCloud.Calls | Where-Object { $_ -match '^(PUT|DELETE|PATCH) ' }).Count | Should -Be 0
+    }
+}
+}

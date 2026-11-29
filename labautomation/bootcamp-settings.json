@@ -1,0 +1,9 @@
+{
+  "$comment": "Operator configuration read by global-event-deploy.ps1. Fill it in before importing the content pack into the MicroHack console and re-import after every change. See README.md, 'Operator configuration'.",
+  "lab05": {
+    "enabled": true,
+    "organizerGroupObjectId": "",
+    "organizerGroupDisplayName": "",
+    "clientIpRanges": ["*"]
+  }
+}
