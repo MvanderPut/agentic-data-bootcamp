@@ -4,7 +4,8 @@
     python scripts/smoke_test.py --quick           # connectivity and seed checks only
     python scripts/smoke_test.py --only pg,cosmos
 
-Runs as the facilitator. SQL checks impersonate the lab_probe database user (EXECUTE AS) and
+Runs as an organizer who is a database administrator (scripts/use-console-environment.ps1 -GrantMeAccess).
+SQL checks impersonate the lab_probe database user (EXECUTE AS) and
 PostgreSQL checks switch to the lab_participant role (SET ROLE), so they exercise exactly the
 grants participants receive. The first Azure SQL login also resumes a paused serverless database.
 Exits with a non-zero code if any check fails.
@@ -60,7 +61,7 @@ def sql_ready(env: dict) -> str:
     orders = cur.execute("SELECT COUNT_BIG(*) FROM bootcamp.CheckoutOrders").fetchone()[0]
     query_store = cur.execute("SELECT actual_state_desc FROM sys.database_query_store_options").fetchone()[0]
     if not orders:
-        raise RuntimeError("bootcamp.CheckoutOrders is empty; run scripts/setup_lab.py")
+        raise RuntimeError("bootcamp.CheckoutOrders is empty; rerun the console deployment (Lab 00)")
     return f"{orders:,} orders, Query Store {query_store}"
 
 
@@ -106,7 +107,7 @@ def sql_participant(env: dict) -> None:
 def pg_ready(env: dict) -> str:
     payments = pg_connect(env).execute("SELECT count(*) FROM payments.payment").fetchone()[0]
     if not payments:
-        raise RuntimeError("payments.payment is empty; run scripts/setup_lab.py")
+        raise RuntimeError("payments.payment is empty; rerun the console deployment (Lab 00)")
     return f"{payments:,} payments"
 
 
@@ -156,7 +157,7 @@ def cosmos_ready(env: dict) -> str:
         items = cosmos_container(env, name).query_items("SELECT VALUE COUNT(1) FROM c", enable_cross_partition_query=True)
         counts[name] = sum(items)
     if not counts["orders"] or counts["orders"] != counts["orders_tuned"]:
-        raise RuntimeError(f"containers are empty or differ {counts}; run scripts/setup_lab.py")
+        raise RuntimeError(f"containers are empty or differ {counts}; rerun the console deployment (Lab 00)")
     return f"{counts['orders']:,} orders in each container"
 
 

@@ -24,6 +24,8 @@ function New-FakeCloud {
         Deployments         = [System.Collections.Generic.List[hashtable]]::new()
         FailWorkspaceCreate = $false
         FailAfterPostgres   = $false
+        Lab05Parameters     = $null
+        Lab05Data           = [System.Collections.Generic.List[hashtable]]::new()
         FabricListDelay     = 0
         ExtraFabricCapacities = [System.Collections.Generic.List[hashtable]]::new()
         StatesAtDeploy      = [System.Collections.Generic.List[string]]::new()
@@ -326,6 +328,7 @@ function Invoke-FakeTemplate([string]$ResourceGroupName, [string]$TemplateFile, 
             chatDeployment = 'gpt-5.4-mini'; embeddingDeployment = 'text-embedding-3-small'; embeddingDimensions = 1536
         }
     }
+    $cloud.Lab05Parameters = $Parameters
     $server = 'psql-dbai-' + $ResourceGroupName.ToLowerInvariant()
     $existing = $cloud.Postgres[$server]
     $cloud.StatesAtDeploy.Add($(if ($existing) { $existing.State } else { 'new' }))
@@ -346,7 +349,7 @@ function Invoke-FakeTemplate([string]$ResourceGroupName, [string]$TemplateFile, 
         sqlServerFqdn = 'sql-dbai.database.windows.net'; sqlServerName = 'sql-dbai'; sqlDatabaseName = 'checkoutdb'
         postgresServerFqdn = "$server.postgres.database.azure.com"; postgresServerName = $server; postgresDatabaseName = 'checkout'
         cosmosEndpoint = "https://$cosmos.documents.azure.com:443/"; cosmosAccountName = $cosmos; cosmosDatabaseName = 'checkout'
-        tenantId = '99999999-9999-9999-9999-999999999999'
+        cosmosContainerThroughput = 400; tenantId = '99999999-9999-9999-9999-999999999999'
     }
 }
 
@@ -365,6 +368,9 @@ function global:Get-AzAccessToken {
     [pscustomobject]@{ Token = "e30.$payload.signature" }
 }
 function global:Update-MhhToken { @{ Mode = 'test' } }
+# The Lab 05 data plane (SQL, PostgreSQL and Cosmos DB sign-ins) is out of reach of a fake ARM: tests mock this
+# entry point of lab05-data-helpers.ps1, which a stub must exist for before Pester can mock it.
+function global:Initialize-Lab05Data { param($SubscriptionId, $ResourceGroupName, $Outputs, $Administrator, $Participants) }
 function global:Get-MhhGroupName { param($EventId) [pscustomobject]@{ GroupName = 'mhh-event-hash'; DisplayName = 'Winter Bootcamp Test' } }
 function global:Get-MhhStableHash {
     param([Parameter(Position = 0)][string[]]$Value, [int]$Length = 24)

@@ -2,7 +2,8 @@
 // One deliberately slow workload per engine: Azure SQL Database, Azure Database for PostgreSQL flexible
 // server and Azure Cosmos DB for NoSQL. Every data plane uses Microsoft Entra ID; no passwords or account
 // keys are created. Adapted from the db-ai-engineering-bootcamp infra: global-event-deploy.ps1 deploys it
-// once per event, the organizer group administers the databases and participants get read-only access.
+// once per event as the console's deploying identity, which administers the databases and loads the lab
+// data; participants get read-only access.
 targetScope = 'resourceGroup'
 
 @description('Azure region. Must support Database Hub performance monitoring (for example westeurope or swedencentral).')
@@ -17,19 +18,25 @@ param cosmosLocation string = location
 @maxLength(8)
 param prefix string = 'dbai'
 
-@description('Object ID of the organizer Entra security group: Entra admin on SQL and PostgreSQL, Cosmos DB data contributor.')
-param organizerGroupObjectId string
+@description('Object ID of the identity that runs the deployment: Entra admin on SQL and PostgreSQL, Cosmos DB data contributor.')
+param adminObjectId string
 
-@description('Display name of the organizer group. PostgreSQL uses it as the role name organizers sign in with.')
+@description('ServicePrincipal when the MicroHack console deploys, User for a local test.')
+@allowed([
+  'ServicePrincipal'
+  'User'
+])
+param adminPrincipalType string = 'ServicePrincipal'
+
+@description('Azure SQL identifies a service principal administrator by its application (client) ID and a user by its object ID.')
+param adminSqlSid string
+
+@description('Administrator name in Azure SQL. For a user also the PostgreSQL role name; for a service principal PostgreSQL resolves the name itself.')
 @minLength(1)
-param organizerGroupName string
+param adminLogin string
 
 @description('Entra object IDs of every event participant. Each gets Cosmos DB Built-in Data Reader on the account.')
 param participantObjectIds string[] = []
-
-@description('Client IPv4 addresses or CIDR ranges allowed to reach the databases, or "*" for every public IPv4 address. Entra sign-in is still required.')
-@minLength(1)
-param clientIpRanges string[]
 
 @description('Azure SQL Database compute. Serverless pauses itself when nobody is connected (only storage is billed) and resumes on the next login.')
 param sqlServerless bool = true
@@ -65,24 +72,13 @@ var cosmosAccountName = toLower('cosmos-${prefix}-${uniqueString(resourceGroup()
 // SecurityControl=Ignore keeps managed-tenant security automation from closing the public endpoints.
 var allTags = union({ workload: 'db-ai-engineering-bootcamp', SecurityControl: 'Ignore' }, tags)
 
-var allowAllClients = contains(clientIpRanges, '*')
-var explicitRanges = filter(clientIpRanges, ip => ip != '*')
-// "a.b.c.d" or "a.b.c.d/nn" are both accepted for Cosmos DB; SQL and PostgreSQL need start/end.
-var ipRules = allowAllClients
-  ? [
-      {
-        name: 'allow-all-ipv4'
-        start: '0.0.0.0'
-        end: '255.255.255.255'
-      }
-    ]
-  : map(range(0, length(explicitRanges)), i => {
-      name: 'allow-${i}'
-      start: contains(explicitRanges[i], '/') ? parseCidr(explicitRanges[i]).firstUsable : explicitRanges[i]
-      end: contains(explicitRanges[i], '/') ? parseCidr(explicitRanges[i]).lastUsable : explicitRanges[i]
-    })
-// An empty Cosmos DB IP filter accepts every network.
-var cosmosIpRules = allowAllClients ? [] : map(explicitRanges, ip => { ipAddressOrRange: ip })
+// Self-guided participants and the console's runner connect from addresses nobody knows in advance, so every
+// public IPv4 address may reach the endpoints; every data plane still requires a Microsoft Entra token.
+var allowAllIpv4 = {
+  name: 'allow-all-ipv4'
+  start: '0.0.0.0'
+  end: '255.255.255.255'
+}
 
 // ---------------------------------------------------------------- Azure SQL Database
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
@@ -95,22 +91,45 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
     administrators: {
       administratorType: 'ActiveDirectory'
       azureADOnlyAuthentication: true
-      login: organizerGroupName
-      sid: organizerGroupObjectId
+      login: adminLogin
+      sid: adminSqlSid
       tenantId: tenant().tenantId
-      principalType: 'Group'
+      principalType: adminPrincipalType == 'User' ? 'User' : 'Application'
     }
   }
 }
 
-resource sqlFirewall 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = [for rule in ipRules: {
+// The same administrator as a child resource, so every deployment sets it again, also after an organizer
+// made themselves the administrator for a session. Azure SQL has a single Entra administrator.
+resource sqlAdmin 'Microsoft.Sql/servers/administrators@2023-08-01-preview' = {
   parent: sqlServer
-  name: rule.name
+  name: 'ActiveDirectory'
   properties: {
-    startIpAddress: rule.start
-    endIpAddress: rule.end
+    administratorType: 'ActiveDirectory'
+    login: adminLogin
+    sid: adminSqlSid
+    tenantId: tenant().tenantId
   }
-}]
+}
+
+// Proxy keeps every connection on port 1433. The default policy redirects clients inside Azure, such as the
+// console's runner, to ports 11000-11999, which restricted networks block.
+resource sqlConnectionPolicy 'Microsoft.Sql/servers/connectionPolicies@2023-08-01-preview' = {
+  parent: sqlServer
+  name: 'default'
+  properties: {
+    connectionType: 'Proxy'
+  }
+}
+
+resource sqlFirewall 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = {
+  parent: sqlServer
+  name: allowAllIpv4.name
+  properties: {
+    startIpAddress: allowAllIpv4.start
+    endIpAddress: allowAllIpv4.end
+  }
+}
 
 resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   parent: sqlServer
@@ -166,27 +185,28 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   }
 }
 
+// PostgreSQL accepts several Entra administrators. Without a principal name the service looks up the
+// service principal's display name itself; global-event-deploy.ps1 reads it back to sign in.
 resource postgresAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2024-08-01' = {
   parent: postgres
-  name: organizerGroupObjectId
-  properties: {
-    principalType: 'Group'
-    principalName: organizerGroupName
+  name: adminObjectId
+  properties: union({
+    principalType: adminPrincipalType
     tenantId: tenant().tenantId
-  }
+  }, adminPrincipalType == 'User' ? { principalName: adminLogin } : {})
 }
 
-resource postgresFirewall 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = [for rule in ipRules: {
+resource postgresFirewall 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
   parent: postgres
-  name: rule.name
+  name: allowAllIpv4.name
   properties: {
-    startIpAddress: rule.start
-    endIpAddress: rule.end
+    startIpAddress: allowAllIpv4.start
+    endIpAddress: allowAllIpv4.end
   }
   dependsOn: [
     postgresAdmin
   ]
-}]
+}
 
 // Server parameters are applied one at a time; PostgreSQL rejects concurrent configuration updates.
 resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
@@ -260,7 +280,8 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
     enableFreeTier: cosmosFreeTier
     disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
-    ipRules: cosmosIpRules
+    // An empty IP filter accepts every network.
+    ipRules: []
     consistencyPolicy: {
       defaultConsistencyLevel: 'Session'
     }
@@ -362,14 +383,15 @@ resource ordersTunedContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabase
 var cosmosDataReader = '00000000-0000-0000-0000-000000000001'
 var cosmosDataContributor = '00000000-0000-0000-0000-000000000002'
 
-resource cosmosOrganizerRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-11-15' = {
+// The deploying identity loads the orders.
+resource cosmosAdminRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-11-15' = {
   parent: cosmos
-  name: guid(cosmos.id, organizerGroupObjectId, cosmosDataContributor)
+  name: guid(cosmos.id, adminObjectId, cosmosDataContributor)
   dependsOn: [
     ordersTunedContainer
   ]
   properties: {
-    principalId: organizerGroupObjectId
+    principalId: adminObjectId
     roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/${cosmosDataContributor}'
     scope: cosmos.id
   }
@@ -381,7 +403,7 @@ resource cosmosParticipantRoles 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAs
   parent: cosmos
   name: guid(cosmos.id, principalId, cosmosDataReader)
   dependsOn: [
-    cosmosOrganizerRole
+    cosmosAdminRole
   ]
   properties: {
     principalId: principalId
@@ -400,3 +422,4 @@ output postgresDatabaseName string = pgDatabase.name
 output cosmosEndpoint string = cosmos.properties.documentEndpoint
 output cosmosAccountName string = cosmos.name
 output cosmosDatabaseName string = cosmosDb.name
+output cosmosContainerThroughput int = cosmosContainerThroughput

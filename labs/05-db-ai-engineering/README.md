@@ -47,30 +47,21 @@ flowchart LR
   Reader on the Lab 05 resource group (never the subscription, which holds other participants'
   resources) and read-only database roles.
 - **Pay only when it runs.** The console deploys days ahead and leaves PostgreSQL stopped: serverless
-  Azure SQL pauses itself and Cosmos DB uses the free tier when it can. One command wakes everything
-  before the session.
+  Azure SQL pauses itself and Cosmos DB uses the free tier when it can. Starting PostgreSQL is all the
+  lab needs before the session.
 
 ## Organizer quick start
 
-The console deployment (Lab 00) creates the environment with the organizer group as database
-administrator and PostgreSQL stopped. From this folder, signed in to the Azure CLI as an organizer
-(PowerShell 7, Azure CLI, Python 3.11+ and the Microsoft ODBC Driver 18 for SQL Server):
+The console deployment (Lab 00) does everything this lab needs before the event, with no
+configuration: it deploys the three databases, loads the data, turns on monitoring, gives every
+participant a read-only login and leaves PostgreSQL stopped. Participants who join later get their
+logins when the deployment is rerun.
 
-```powershell
-python -m venv .venv
-.venv/Scripts/python -m pip install -r workload/requirements.txt     # macOS/Linux: .venv/bin/python
-az login --tenant <tenant-id>
-
-./scripts/use-console-environment.ps1 -SubscriptionId <subscription>  # writes .env.lab
-pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Activate -Scope Lab05 -SubscriptionId <subscription>
-.venv/Scripts/python scripts/setup_lab.py --participants-from-azure   # data, monitoring, access
-.venv/Scripts/python scripts/smoke_test.py                            # verify every track
-pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Pause -Scope Lab05 -SubscriptionId <subscription>
-```
-
-On the event day run `./scripts/lab-power.ps1 -Action Start` 60 to 90 minutes before the session and
-`./scripts/lab-power.ps1 -Action Stop` afterwards. See the bootcamp's
-[Lab 00 runbook](../../labautomation/README.md) for the console deployment and cleanup.
+On the day, start PostgreSQL 60 to 90 minutes before the session and stop it afterwards with the
+Azure CLI commands in the [Lab 00 runbook](../../labautomation/README.md#on-the-day-azure-cli), or
+ask GitHub Copilot to run them. The [facilitator guide](docs/facilitator-guide.md) covers the optional
+facilitator steps: a background workload for the monitoring charts, a smoke test and applying the
+PostgreSQL index live.
 
 ## Cost at a glance
 
@@ -89,14 +80,17 @@ itself is free: participants only need a free Fabric licence.
 
 | Path | Contents |
 |---|---|
-| `scripts/` | Console environment settings, setup, smoke test, start/stop |
-| `sql/`, `postgresql/`, `cosmosdb/` | Participant exercises per engine; `facilitator/` folders hold setup and grants |
+| `scripts/` | Organizer access to the console deployment, smoke test, start/stop with the workload |
+| `sql/`, `postgresql/`, `cosmosdb/` | Participant exercises per engine; `facilitator/` folders hold the organizers' scripts for the day |
 | `workload/` | Background workload that gives Database Hub real signals |
 | `.github/copilot-instructions.md` | Guardrails for Copilot: read-only, evidence first |
 | `docs/` | Facilitator and participant guides |
 | `participant.env.example` | Template for a participant's `.env.lab`, filled in from the dashboard |
 
 The shared environment's Bicep template is
-[`labautomation/lab05-shared.bicep`](../../labautomation/lab05-shared.bicep) in the bootcamp repository.
+[`labautomation/lab05-shared.bicep`](../../labautomation/lab05-shared.bicep) in the bootcamp repository;
+the data and participant logins come from
+[`labautomation/lab05-data-helpers.ps1`](../../labautomation/lab05-data-helpers.ps1) and the scripts in
+[`labautomation/lab05`](../../labautomation/lab05).
 Adapted from [db-ai-engineering-bootcamp](https://github.com/Natethebuilder/db-ai-engineering-bootcamp),
 which also deploys the lab without the console.

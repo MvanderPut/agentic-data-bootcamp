@@ -11,8 +11,8 @@ Azure Cosmos DB.
 
 ## When it runs
 
-During its session: the organizers start the shared PostgreSQL server and the background workload
-for it. The databases are shared and read-only for you, so nothing you try can break them.
+During its session: the organizers start the shared PostgreSQL server for it. The databases are
+shared and read-only for you, so nothing you try can break them.
 
 ## Actions
 

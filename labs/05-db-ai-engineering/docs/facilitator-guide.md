@@ -1,18 +1,18 @@
 # Facilitator guide
 
-In the Agentic Data Bootcamp the MicroHack console deploys this lab's shared environment for you
-(Lab 00, `labautomation/global-event-deploy.ps1`), creates the lab accounts and shows every
-participant the host names on their dashboard. This guide takes the organizers from that deployment
-to a running lab and back. Budget about 30 minutes for the one-time preparation and 15 minutes on the
-event day. The lab is self-guided: participants follow the [participant guide](participant-guide.md);
-nobody needs to present it.
+In the Agentic Data Bootcamp the MicroHack console prepares this lab completely, with no
+configuration (Lab 00, `labautomation/global-event-deploy.ps1`). It deploys the Azure SQL database,
+PostgreSQL server and Cosmos DB account, loads the data, turns on monitoring, gives every participant
+a read-only login and shows the host names on their dashboard. It also leaves PostgreSQL stopped.
+The lab is self-guided: participants follow the [participant guide](participant-guide.md), and
+nobody needs to present it. This guide covers the day itself and the optional facilitator steps.
 
-| When | What | Command |
+| When | What | How |
 |---|---|---|
-| Up to 7 days before | Console deployment (PostgreSQL ends stopped) | MicroHack console, see the [Lab 00 runbook](../../../labautomation/README.md) |
-| Once, after the deployment | Organizer settings, data, access, checks, stop | sections 2 and 3 |
-| 60-90 minutes before the session | Start PostgreSQL, wake the lab and start the workload | section 4 |
-| After the session | Stop the workload and PostgreSQL | section 4 |
+| Up to 7 days before | Console deployment: databases, data, monitoring and participant logins; PostgreSQL ends stopped | MicroHack console, see the [Lab 00 runbook](../../../labautomation/README.md) |
+| 60-90 minutes before the session | Start PostgreSQL | Azure CLI, see [On the day](../../../labautomation/README.md#on-the-day-azure-cli) |
+| Optional, before the session | Give yourself database access and start the background workload | sections 2 and 3 |
+| After the session | Stop the workload and PostgreSQL | section 3, or the Azure CLI pause commands |
 
 ## 1. Prerequisites
 
@@ -20,12 +20,13 @@ nobody needs to present it.
 
 | Task | Role |
 |---|---|
-| Load data, grant access, run the workload | Member of the **organizer group** set in `labautomation/bootcamp-settings.json` (SQL and PostgreSQL Entra admin, Cosmos DB data contributor) |
-| Start and stop PostgreSQL, raise Cosmos DB throughput while seeding | **Contributor** on the subscription that holds the Lab 05 resource group |
+| Start and stop PostgreSQL | **Contributor** on the subscription that holds the Lab 05 resource group |
+| Optional facilitator steps: workload, smoke test, live index fix | Database access you give yourself as Contributor (section 2) |
 | Turn on Database Hub | **Fabric Administrator** |
 
-The console creates the lab accounts and their passwords; there is no separate participant group,
-Temporary Access Pass or account script in this bootcamp.
+The console creates the lab accounts and their passwords, and its own identity administers the
+databases; there is no organizer group, participant group, Temporary Access Pass or account script
+in this bootcamp.
 
 ### Tenant settings (once per tenant)
 
@@ -48,12 +49,12 @@ Database Hub itself needs no Fabric capacity and no extra licence.
 - Participants get **Reader on the Lab 05 resource group only**, never on the subscription: other
   participants' resources share that subscription. Database Hub documents subscription Reader for its
   performance views, so the participant guide falls back to Azure Monitor metrics in the portal.
-- The databases accept Microsoft Entra sign-ins from `lab05.clientIpRanges` in
-  `labautomation/bootcamp-settings.json` (default: every public IPv4 address). See [Networking](#7-networking).
+- The databases accept Microsoft Entra sign-ins from any IPv4 address. See [Networking](#6-networking).
 
-### Tools on the organizer machine
+### Tools on the organizer machine (optional steps only)
 
-PowerShell 7, Azure CLI 2.60 or later, Python 3.11 or later and the
+Starting and stopping PostgreSQL needs only the Azure CLI. For the optional steps you also need
+PowerShell 7, Python 3.11 or later and the
 [Microsoft ODBC Driver 18 for SQL Server](https://learn.microsoft.com/sql/connect/odbc/download-odbc-driver-for-sql-server).
 
 ```powershell
@@ -64,60 +65,62 @@ python -m venv .venv
 az login --tenant <tenant-id>
 ```
 
-## 2. Connect to the console deployment
+## 2. Give yourself database access (optional)
+
+The console's identity is the databases' administrator. For the workload, the smoke test and the
+live index fix, make yourself an administrator too, with the Azure CLI as Contributor:
 
 ```powershell
-./scripts/use-console-environment.ps1 -SubscriptionId <subscription of the Lab 05 resource group>
+./scripts/use-console-environment.ps1 -SubscriptionId <subscription of the Lab 05 resource group> -GrantMeAccess
 ```
 
 The script finds the resource group tagged `bootcamp-component=lab05-shared` (the dashboard shows it
 as **Lab 05 resource group**), selects that subscription as the Azure CLI default and writes the
-gitignored `.env.lab`, which every other script reads. Your PostgreSQL user name is the organizer
-group's display name; your Entra token is the password. It changes nothing in Azure.
+gitignored `.env.lab`, which every other script reads. With `-GrantMeAccess` it also:
 
-## 3. Prepare the lab (once)
+- starts PostgreSQL if it is stopped, and adds you as a PostgreSQL Microsoft Entra administrator.
+  PostgreSQL accepts several, so the console keeps its access. Your user name is your account name;
+  your Entra token is the password. Every PostgreSQL administrator can create and drop the lab index
+  and switch to the participant role;
+- makes you the Azure SQL Microsoft Entra administrator. Azure SQL has only one, so this replaces the
+  console's identity until the next console deployment run sets it back. Participants keep their
+  access either way; after such a run, run the script again for your own access;
+- gives you Cosmos DB Built-in Data Contributor.
 
-PostgreSQL is stopped after the deployment. Start it, prepare the data and access, then stop it again:
+The equivalent Azure CLI commands, for example to run through GitHub Copilot:
 
-```powershell
-pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Activate -Scope Lab05 -SubscriptionId <subscription>
-.venv/Scripts/python scripts/setup_lab.py --participants-from-azure
-.venv/Scripts/python scripts/smoke_test.py
-pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Pause -Scope Lab05 -SubscriptionId <subscription>
+```bash
+ME=$(az ad signed-in-user show --query id -o tsv); UPN=$(az ad signed-in-user show --query userPrincipalName -o tsv)
+az postgres flexible-server microsoft-entra-admin create -g <rg> -s <postgres server> -u "$UPN" -i "$ME" -t User   # "ad-admin" in older CLI versions
+az sql server ad-admin create -g <rg> -s <sql server> -u "$UPN" -i "$ME"
+az cosmosdb sql role assignment create -g <rg> -a <cosmos account> --scope / --principal-id "$ME" \
+  --role-definition-id 00000000-0000-0000-0000-000000000002
 ```
 
-| Step | What it does |
-|---|---|
-| `sql` | Loads 300,000 orders, enables Database Hub performance monitoring, creates the read-only role and adds every participant to it |
-| `pg` | Loads 2,000,000 payments and creates the read-only `lab_participant` role |
-| `pg-users` | Creates a PostgreSQL login for every participant, so they can sign in with their own account name |
-| `cosmos` | Loads 100,000 orders into `orders` and `orders_tuned` (briefly raises throughput to 10,000 RU/s) |
+New database roles can take a few minutes to take effect. Then check every track:
 
-`--participants-from-azure` reads the participants from the Reader assignments the console deployment
-made on the Lab 05 resource group, then their user names from Microsoft Entra ID. Finished steps are
-detected and skipped, so you can re-run the script safely. If participants are added later, rerun the
-console deployment, then `setup_lab.py --participants-from-azure --only sql,pg-users`.
-(`--participant-group <group>` still works for a plain Entra group of lab accounts.)
+```powershell
+.venv/Scripts/python scripts/smoke_test.py
+```
 
 The smoke test runs the participant scripts with participant permissions (`EXECUTE AS` the
 `lab_probe` user in SQL, `SET ROLE lab_participant` in PostgreSQL), checks that each fix returns the
-same rows, and checks that writes are denied. Every line should read `PASS`.
+same rows, and checks that writes are denied. Every line should read `PASS`. Then sign in as one lab
+account and confirm that [Database Hub](https://powerbi.com/workloads/fdh/databaseHub) lists the
+three resources. Role assignments and the first monitoring data can take 15 minutes to appear.
 
-Then sign in as one lab account and confirm that
-[Database Hub](https://powerbi.com/workloads/fdh/databaseHub) lists the three resources. Role
-assignments and the first monitoring data can take 15 minutes to appear.
+Azure restarts a stopped PostgreSQL server after **7 days**, so stop it again if the event is further
+away. `./scripts/lab-power.ps1 -Action Status` shows the state of every engine.
 
-Azure restarts a stopped PostgreSQL server after **7 days**, so run the `Pause` command again if the
-event is further away. `./scripts/lab-power.ps1 -Action Status` shows the state of every engine.
-
-## 4. Event day
+## 3. Event day
 
 | When | Action |
 |---|---|
-| T-90 min | `./scripts/lab-power.ps1 -Action Start -WorkloadMinutes 240` starts PostgreSQL, wakes Azure SQL, checks every engine and starts the workload. Its log is in `.lab/workload.log`. |
-| T-30 min | In Database Hub or the portal metrics, confirm that CPU or RU charts show activity for all three resources. |
-| During | Optionally apply the agreed PostgreSQL index live with `postgresql/facilitator/10-apply-fix.sql`, then let everyone re-run `01-investigate.sql`. Reset with `11-reset.sql`. |
-| After | `./scripts/lab-power.ps1 -Action Stop` stops the workload and PostgreSQL. Azure SQL pauses itself. |
+| T-90 min | Start PostgreSQL with the Azure CLI. With database access (section 2), `./scripts/lab-power.ps1 -Action Start -WorkloadMinutes 240` instead starts PostgreSQL, wakes Azure SQL, checks every engine and starts the background workload, so the monitoring charts show fresh activity. Its log is in `.lab/workload.log`. |
+| T-30 min | If the workload runs: in Database Hub or the portal metrics, confirm that CPU or RU charts show activity for all three resources. |
+| During | Optionally apply the agreed PostgreSQL index live with `python scripts/run_sql.py --engine pg --file postgresql/facilitator/10-apply-fix.sql`, then let everyone re-run `01-investigate.sql`. Reset with `postgresql/facilitator/11-reset.sql`. |
+| After | `./scripts/lab-power.ps1 -Action Stop` stops the workload and PostgreSQL, or use the Azure CLI pause commands. Azure SQL pauses itself. |
+| A participant joined late | Add them in the console and rerun the deployment: it creates their logins and skips everything else. |
 
 Keep the organizer machine awake while the workload runs. On macOS and Linux, keep the terminal open.
 
@@ -133,7 +136,7 @@ Keep the organizer machine awake while the workload runs. On macOS and Linux, ke
 The [lab walkthrough diagram](lab-walkthrough.png) covers the journey, the architecture, the three
 tracks and this runbook on one page.
 
-## 5. Costs
+## 4. Costs
 
 | Engine | Running | Paused |
 |---|---|---|
@@ -142,26 +145,25 @@ tracks and this runbook on one page.
 | Cosmos DB, 2 containers × 400 RU/s | $0 with the free tier, otherwise $1.54/day | cannot pause |
 
 Retail list prices in USD (Sweden Central and West Europe, November 2026). The session day costs
-roughly $5 to $10. Only one Cosmos DB account per subscription can use the free tier, and only when
+roughly $5 to $10. The console deployment loads Cosmos DB at 10,000 RU/s per container for a few
+minutes, billed as one hour: about $1.50 per load. Only one Cosmos DB account per subscription can use the free tier, and only when
 the account is created: the global hook applies it when no other account in the subscription uses it.
 Database Hub and its performance monitoring are free.
 
-## 6. After the event
+## 5. After the event
 
 The Lab 05 resource group is not a participant scope. Delete it when the bootcamp is over, unless the
 console removes it with the subscription: `az group delete --name <Lab 05 resource group>`.
 `sql/facilitator/99-cleanup.sql` removes only the lab schema from a database you keep.
 
-## 7. Networking
+## 6. Networking
 
-The databases accept Microsoft Entra sign-ins only from `lab05.clientIpRanges`.
+The databases accept Microsoft Entra sign-ins from any IPv4 address: self-guided participants and the
+console's runner connect from addresses nobody knows in advance, and every sign-in still needs an
+Entra token. No IP list has to be maintained.
 
-- The default `"*"` lets self-guided participants connect from anywhere. Replace it with the public
-  egress ranges of the venue or corporate network, plus remote participants' and organizers' addresses,
-  when everyone works from known networks; then re-import the content pack and rerun the deployment.
-- Some corporate networks send database traffic from different addresses than web traffic. If
-  PostgreSQL reports `server closed the connection unexpectedly`, the client's database egress
-  address isn't allowed.
+- Some corporate and venue networks block outbound database ports (1433 for SQL, 5432 for PostgreSQL).
+  Participants on such a network can use another one, such as a phone hotspot.
 - **Policies that disable public network access.** Some organizations use Azure Policy to force
   `publicNetworkAccess = Disabled` on Azure SQL and Cosmos DB. Participants
   then can't connect, and the SQL firewall rule fails to deploy. Options: associate both resources
@@ -169,19 +171,20 @@ The databases accept Microsoft Entra sign-ins only from `lab05.clientIpRanges`.
   (public preview for SQL Database and Cosmos DB), request a policy exemption from your governance
   team, or use a subscription without that policy.
 
-## 8. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
+| The deployment log says `Lab 05 is deployed, but its data setup did not finish` | The message names the engine and the error. Fix the cause and rerun the deployment; finished steps are skipped and the other labs are unaffected. |
 | SQL error 40613 "database is not currently available" | A paused database is resuming. Retry after a minute; the scripts retry automatically. |
-| `server closed the connection unexpectedly` (PostgreSQL) | The client IP isn't in `lab05.clientIpRanges`, or the server is stopped. |
-| Cosmos DB 403 that mentions the account firewall | Same as above, for Cosmos DB. |
-| `No participant Reader assignments` from `setup_lab.py` | The console deployment has not granted participants yet. Rerun it, then rerun the script. |
+| You can no longer sign in to Azure SQL | A console deployment run made the console's identity the SQL administrator again. Run `use-console-environment.ps1 -GrantMeAccess` again. |
+| `server closed the connection unexpectedly` (PostgreSQL) | The server is stopped, or your network blocks port 5432. |
+| A participant's PostgreSQL or SQL sign-in fails | Their login is created by the console deployment: rerun it if they joined after it ran. |
 | Database Hub shows nothing | Check the Lab 05 Reader role, the Fabric licence and the tenant setting, and wait 15 minutes after granting. |
-| SQL Performance page is empty | Expected with resource-group Reader: participants use the portal metrics. For your own check, run `setup_lab.py --only sql` (enables monitoring) and keep the workload running. |
+| SQL Performance page is empty | Expected with resource-group Reader: participants use the portal metrics. For your own check, keep the workload running. |
 | `Continuous access evaluation ... InteractionRequired` from the Azure CLI | Your sign-in is stale. Run `az login --tenant <tenant-id>` again. |
 
-## 9. What has been tested
+## 8. What has been tested
 
 These results come from the lab's original repository, where the facilitator deployed the
 environment with their own script:
@@ -194,16 +197,22 @@ environment with their own script:
 - **Cosmos DB:** deployed in Azure, but loading data and the query exercises haven't run there yet,
   for the same reason.
 
-The console deployment, the organizer group as administrator and `--participants-from-azure` are
-new in the bootcamp and have not run live yet. Run `scripts/smoke_test.py` after every deployment:
-it covers all three tracks.
+The console deployment and its data setup are new in the bootcamp and have not run in Azure yet. Its
+PostgreSQL client and setup scripts ran against a local PostgreSQL server; run `scripts/smoke_test.py`
+after the first deployment: it covers all three tracks.
 
 ## Facilitator-only scripts
 
 | Script | Purpose |
 |---|---|
-| `scripts/use-console-environment.ps1` | Write `.env.lab` from the console deployment |
+| `scripts/use-console-environment.ps1` | Write `.env.lab` from the console deployment; `-GrantMeAccess` makes you a database administrator |
+| `scripts/lab-power.ps1` | Start or stop PostgreSQL together with the background workload, and show every engine's state |
+| `scripts/smoke_test.py` | Check every track with participant permissions |
 | `scripts/run_sql.py` | Run any lab `.sql` file with Entra sign-in; `--as-participant` uses participant permissions |
 | `postgresql/facilitator/10-apply-fix.sql` / `11-reset.sql` | Apply the agreed index live, then reset between cohorts |
 | `sql/facilitator/90-workload.sql` | A manual SQL workload, if you can't run the Python workload |
 | `sql/facilitator/99-cleanup.sql` | Remove only the lab schema from a database you keep |
+
+The data, monitoring and participant logins come from the bootcamp's
+[`labautomation/lab05-data-helpers.ps1`](../../../labautomation/lab05-data-helpers.ps1) and its scripts in
+[`labautomation/lab05`](../../../labautomation/lab05).

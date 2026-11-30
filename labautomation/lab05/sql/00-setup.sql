@@ -1,14 +1,12 @@
--- Run only against a dedicated Azure SQL Database (or an isolated SQL Server test DB).
--- This creates 300,000 synthetic orders; it does not change Query Store settings.
+-- Lab 05, Azure SQL Database: 300,000 synthetic orders; it does not change Query Store settings.
+-- global-event-deploy.ps1 runs these batches in one transaction, as the console's deploying identity,
+-- only while bootcamp.Scenario does not exist yet, so a rerun never duplicates the data.
 SET NOCOUNT ON;
 
 IF DB_NAME() IN (N'master', N'model', N'msdb', N'tempdb')
     THROW 51000, 'Connect to a dedicated user database, not a system database.', 1;
-IF SCHEMA_ID(N'bootcamp') IS NOT NULL
-    THROW 51001, 'The bootcamp schema already exists. Inspect it before rerunning setup.', 1;
-GO
-
-CREATE SCHEMA bootcamp;
+IF SCHEMA_ID(N'bootcamp') IS NULL
+    EXEC (N'CREATE SCHEMA bootcamp');
 GO
 
 CREATE TABLE bootcamp.Scenario

@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted, November 2026.
+Accepted, November 2026. The Lab 05 administration and preparation, the organizer configuration and
+the organizers' tools are superseded by [ADR 0002](0002-lab05-prepared-by-the-console-identity.md).
 
 ## Context
 

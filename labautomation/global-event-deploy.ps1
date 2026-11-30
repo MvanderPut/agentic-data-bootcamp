@@ -1,21 +1,25 @@
 <#
 .SYNOPSIS
-    Lab 00, once per event: the shared Lab 05 database environment, left stopped for the organizers.
+    Lab 00, once per event: the shared Lab 05 database environment, loaded, granted and left stopped.
 
 .DESCRIPTION
     The MicroHack console runs this hook once per event, before any shared-deploy-lab.ps1, in the event's
     lowest-GUID subscription, with the object IDs of every lab user in the event. The console runs it only
     when estimatedGlobalDeploymentDailyCostsUsd in lab-defaults.json is above 5 and this parameter block is
-    unchanged. A failure here stops the whole deployment, so invalid settings fail before any Azure call.
+    unchanged. It needs no configuration.
 
     It deploys lab05-shared.bicep into its own resource group (never a participant's):
       - Azure SQL Database (serverless, pauses itself), Azure Database for PostgreSQL flexible server and
         Azure Cosmos DB for NoSQL, all Microsoft Entra only;
-      - the organizer group from bootcamp-settings.json as database administrator;
+      - the console's deploying identity as SQL and PostgreSQL administrator and Cosmos DB data contributor;
       - every participant: Reader on this resource group only and Cosmos DB Built-in Data Reader.
-        SQL and PostgreSQL read-only roles are granted by the organizers' setup script (setup_lab.py).
-    PostgreSQL is stopped again before the hook ends, unless it was already running when the hook
-    started (organizers had started it). It emits the non-secret host names for every participant.
+    Then, signed in as the deploying identity (lab05-data-helpers.ps1), it does what the lab's facilitator
+    did before each event: loads the data, turns on monitoring and gives every participant a read-only
+    login on SQL and PostgreSQL. A rerun skips the finished work and adds participants who joined later.
+    A data step that fails is reported as a warning, so it never stops the other labs from deploying; rerun
+    the deployment to finish it. PostgreSQL is stopped before the hook ends, unless it was already running
+    when the hook started (organizers had started it). It emits the non-secret host names for every
+    participant; no administrator credential exists to emit.
 #>
 param(
     [Parameter(Mandatory=$true)] [string]$SubscriptionId,
@@ -27,34 +31,10 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'bootcamp-lab-helpers.ps1')
-
-$settings = Read-LabBootcampSettings -Path (Join-Path $PSScriptRoot 'bootcamp-settings.json')
-$lab05 = $settings['lab05']
-if ($lab05['enabled'] -isnot [bool]) { throw "bootcamp-settings.json: lab05.enabled must be true or false." }
-if (-not $lab05['enabled']) {
-    Write-LabLog 'Lab 05 is disabled in bootcamp-settings.json: no shared database environment is deployed.'
-    return
-}
-$organizerGroupId = ([string]$lab05['organizerGroupObjectId']).Trim()
-$organizerGroupName = ([string]$lab05['organizerGroupDisplayName']).Trim()
-if ($organizerGroupId -notmatch $LabGuidPattern -or -not $organizerGroupName) {
-    throw ('Lab 05 needs an organizer group: set lab05.organizerGroupObjectId and lab05.organizerGroupDisplayName in ' +
-        'labautomation/bootcamp-settings.json, or set lab05.enabled to false, then re-import the content pack.')
-}
-$clientIpRanges = @(@($lab05['clientIpRanges']) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-if ($clientIpRanges.Count -eq 0) { throw 'bootcamp-settings.json: lab05.clientIpRanges must list at least one IPv4 address, CIDR range or "*".' }
-foreach ($range in $clientIpRanges) {
-    if ($range -eq '*') { continue }
-    $address, $prefix = $range -split '/', 2
-    $parsed = $null
-    $validAddress = [ipaddress]::TryParse($address, [ref]$parsed) -and $parsed.AddressFamily -eq 'InterNetwork' -and
-        $address -match '^\d{1,3}(\.\d{1,3}){3}$'
-    $validPrefix = ($null -eq $prefix) -or ($prefix -match '^\d{1,2}$' -and [int]$prefix -le 32)
-    if (-not ($validAddress -and $validPrefix)) { throw "bootcamp-settings.json: '$range' in lab05.clientIpRanges is not an IPv4 address, CIDR range or '*'." }
-}
+. (Join-Path $PSScriptRoot 'lab05-data-helpers.ps1')
 
 Assert-LabCommand -Name @(
-    'Invoke-MhhDeploymentWithRegionFallback', 'Get-MhhStableHash', 'Get-MhhGroupName', 'Update-MhhToken',
+    'Invoke-MhhDeploymentWithRegionFallback', 'Get-MhhStableHash', 'Get-MhhGroupName', 'Get-MhhLabUser', 'Update-MhhToken',
     'Get-AzContext', 'Get-AzAccessToken', 'New-AzResourceGroupDeployment'
 )
 if ($SubscriptionId -notmatch $LabGuidPattern) { throw "SubscriptionId '$SubscriptionId' is not a subscription ID." }
@@ -72,6 +52,21 @@ catch { throw "No MicroHack event ID is available (set MHH_EVENTID for a local t
 $eventId = [string]$eventNames.GroupName
 if (-not $eventId) { throw 'Get-MhhGroupName returned no group name.' }
 $eventName = [string]$eventNames.DisplayName
+
+# The deploying identity administers the databases, so no organizer account or group has to be configured.
+$principal = Get-LabDeployingPrincipal
+if ($principal.Kind -eq 'ServicePrincipal' -and -not $principal.AppId) {
+    throw 'The deploying service principal''s token has no application ID (appid) claim, which Azure SQL needs to make it the administrator.'
+}
+if ($principal.ObjectId -in $participantIds) {
+    Write-Warning 'The deploying identity is also an event participant; it keeps its administrator access and gets no participant login.'
+    $participantIds = @($participantIds | Where-Object { $_ -ne $principal.ObjectId })
+}
+$participants = @(foreach ($user in @(if ($participantIds.Count -gt 0) { Get-MhhLabUser -UserId $participantIds })) {
+        $upn = [string]$user.UserPrincipalName
+        if ($upn -notmatch '^[^@\s]+@[^@\s]+$') { throw "Get-MhhLabUser returned no user principal name for $($user.Id)." }
+        [pscustomobject]@{ Id = ([string]$user.Id).ToLowerInvariant(); UserPrincipalName = $upn }
+    })
 $resourceGroup = 'rg-agentic-data-lab05-' + (Get-MhhStableHash -Value @($eventId, $SubscriptionId) -Length 12)
 $tags = @{
     bootcamp             = $LabBootcampTag
@@ -79,7 +74,7 @@ $tags = @{
     'bootcamp-event'     = $(if ($eventName) { $eventName } else { $eventId })
     'bootcamp-event-id'  = $eventId
 }
-Write-LabLog "Lab 05 shared environment in '$resourceGroup' for $($participantIds.Count) participant(s); organizer group '$organizerGroupName'."
+Write-LabLog "Lab 05 shared environment in '$resourceGroup' for $($participantIds.Count) participant(s)."
 
 foreach ($namespace in 'Microsoft.Sql', 'Microsoft.DBforPostgreSQL', 'Microsoft.DocumentDB') {
     Wait-LabProviderRegistration -SubscriptionId $SubscriptionId -Namespace $namespace
@@ -114,12 +109,13 @@ Write-LabLog "Cosmos DB free tier: $cosmosFreeTier."
 
 $template = Join-Path $PSScriptRoot 'lab05-shared.bicep'
 $parameters = @{
-    organizerGroupObjectId = $organizerGroupId
-    organizerGroupName     = $organizerGroupName
-    participantObjectIds   = $participantIds
-    clientIpRanges         = $clientIpRanges
-    cosmosFreeTier         = $cosmosFreeTier
-    tags                   = $tags
+    adminObjectId        = $principal.ObjectId
+    adminPrincipalType   = $principal.Kind
+    adminSqlSid          = $(if ($principal.Kind -eq 'User') { $principal.ObjectId } else { $principal.AppId })
+    adminLogin           = $(if ($principal.Kind -eq 'User') { $principal.CapacityAdministrator } else { 'agentic-data-bootcamp-console' })
+    participantObjectIds = $participantIds
+    cosmosFreeTier       = $cosmosFreeTier
+    tags                 = $tags
 }
 
 $outputs = $null
@@ -149,7 +145,7 @@ try {
         $outputs = $result.Outputs
     }
     foreach ($key in 'sqlServerFqdn', 'sqlDatabaseName', 'postgresServerFqdn', 'postgresServerName', 'postgresDatabaseName',
-        'cosmosEndpoint', 'cosmosDatabaseName') {
+        'cosmosEndpoint', 'cosmosAccountName', 'cosmosDatabaseName', 'cosmosContainerThroughput') {
         if (-not $outputs.ContainsKey($key) -or [string]::IsNullOrWhiteSpace([string]$outputs[$key])) {
             throw "The Lab 05 deployment is missing output '$key'; no credentials were published."
         }
@@ -157,6 +153,16 @@ try {
     if ($participantIds.Count -gt 0) {
         Set-LabParticipantAzureAccess -SubscriptionId $SubscriptionId -ResourceGroupName $resourceGroup `
             -ParticipantId $participantIds -ReaderDescription $LabLab05ReaderDescription
+    }
+    try {
+        Initialize-Lab05Data -SubscriptionId $SubscriptionId -ResourceGroupName $resourceGroup -Outputs $outputs `
+            -Administrator $principal -Participants $participants
+        Write-LabLog 'Lab 05 data, monitoring and participant logins are ready.'
+    }
+    catch {
+        # A failure here must not block every other lab of the event: the global stage stops them all.
+        Write-Warning ("Lab 05 is deployed, but its data setup did not finish: $($_.Exception.Message) " +
+            'Rerun the deployment to finish it; finished steps are skipped.')
     }
 }
 catch { $failure = $_ }

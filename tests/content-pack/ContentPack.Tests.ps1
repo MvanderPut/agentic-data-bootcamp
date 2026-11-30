@@ -69,11 +69,17 @@ Describe 'Content pack' {
         }
     }
 
-    It 'keeps the Lab 05 participant marker identical in the hook and the organizer setup script' {
-        $helpers = Get-Text 'labautomation/bootcamp-lab-helpers.ps1'
-        $setup = Get-Text 'labs/05-db-ai-engineering/scripts/setup_lab.py'
-        $helpers -match "LabLab05ReaderDescription = '([^']+)'" | Should -BeTrue
-        $setup | Should -Match ([regex]::Escape("LAB05_READER_DESCRIPTION = `"$($Matches[1])`""))
+    It 'refers only to Lab 05 scripts that exist' {
+        $lab = Join-Path $script:Root 'labs/05-db-ai-engineering'
+        $pages = @(Get-ChildItem $lab -Recurse -File -Include '*.md', '*.py', '*.ps1', '*.sql') +
+            @(Get-Item (Join-Path $script:Root 'labautomation/README.md'), (Join-Path $script:Root 'walkthrough/solution-05.md'))
+        $missing = foreach ($page in $pages) {
+            $text = Get-Content -Raw -LiteralPath $page.FullName
+            foreach ($match in [regex]::Matches($text, '(?<![\w./-])(?:labs/05-db-ai-engineering/)?((?:scripts|workload|cosmosdb|sql|postgresql)/[\w./-]+\.(?:py|ps1|sql))')) {
+                if (-not (Test-Path (Join-Path $lab $match.Groups[1].Value))) { "$($page.Name) -> $($match.Groups[1].Value)" }
+            }
+        }
+        $missing | Sort-Object -Unique | Should -BeNullOrEmpty
     }
 
     It 'keeps every lab self-contained for Copilot and the Student ZIP' {
