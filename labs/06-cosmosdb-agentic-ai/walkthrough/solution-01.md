@@ -11,14 +11,14 @@ Please ensure that you verified the [general prerequisites](../Readme.md#prerequ
 ### **Task 1: Prepare VS Code**
 
 1. Create the folder `bootcamp-cosmosdb`, open it in VS Code and open Copilot chat.
-2. Add `.github/copilot-instructions.md` from this lab's folder and install the Live Server extension (`code --install-extension ritwickdey.LiveServer`). Unzip `download-Student.zip` and copy `labs/06-cosmosdb-agentic-ai/resources/products.sample.json` into your folder; you need it in challenge 3.
+2. Download [resources/copilot-instructions.md](../resources/copilot-instructions.md) from this lab's folder and save it as `.github/copilot-instructions.md` in your workspace. Install the Live Server extension (`code --install-extension ritwickdey.LiveServer`). Unzip `download-Student.zip` and copy `labs/06-cosmosdb-agentic-ai/resources/products.sample.json` into your folder; you need it in challenge 3.
 3. Paste prompt 00d and fill in `CosmosAccountName`, `CosmosDatabase`, `FoundryEndpoint` and `ChatDeploymentName` from your dashboard:
 
 ```text
 Fill in the values from your lab dashboard. They are used in all remaining steps:
-COSMOS_ACCOUNT_NAME = "<<CosmosAccountName, e.g. cosmosbc-akxrmfe6rcnty>>"
+COSMOS_ACCOUNT_NAME = "<<CosmosAccountName, e.g. cosmosdb-akxrmfe6rcnty-0010>>"
 COSMOS_DATABASE = "<<CosmosDatabase, e.g. cosmosbc>>"
-FOUNDRY_ENDPOINT = "<<FoundryEndpoint, e.g. https://cosmosbc-akxrmfe6rcnty.services.ai.azure.com>>"
+FOUNDRY_ENDPOINT = "<<FoundryEndpoint, e.g. https://foundry-akxrmfe6rcnty-0010.services.ai.azure.com>>"
 CHAT_DEPLOYMENT = "<<ChatDeploymentName, e.g. gpt-5.4-mini>>"
 ```
 

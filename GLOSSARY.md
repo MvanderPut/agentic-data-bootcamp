@@ -41,6 +41,11 @@ investigates read-only in Lab 05, deployed once per event by `global-event-deplo
 The service principal the MicroHack console runs the hooks as. It administers every participant's F2
 capacity and workspace and the Lab 05 databases, so nothing has to be configured before an event.
 
+**Workspace identity**:
+The Fabric-managed service principal of a participant's workspace. Lab 00 creates it, because only a
+workspace Admin can, and gives it the Contributor role; Lab 04's optional Airflow step runs the dbt
+job through a connection that signs in as it.
+
 **Activation**:
 Resuming participant F2 capacities and starting the Lab 05 PostgreSQL server for a session, done by
 organizers with the Azure CLI commands in `labautomation/README.md` (or

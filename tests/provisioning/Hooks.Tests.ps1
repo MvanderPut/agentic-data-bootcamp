@@ -122,9 +122,16 @@ Describe 'deploy-lab.ps1: one participant' {
         $workspace = @($global:FakeCloud.Workspaces.Values)
         $workspace.Count | Should -Be 1
         $workspace[0].CapacityId | Should -Be $capacity.FabricId
-        $workspace[0].Roles.Count | Should -Be 1
-        $workspace[0].Roles[0].role | Should -Be 'Contributor'
-        $workspace[0].Roles[0].principal.id | Should -Be $script:P1
+        $workspace[0].Roles.Count | Should -Be 2
+        $participantRole = @($workspace[0].Roles | Where-Object { $_.principal.type -eq 'User' })
+        $participantRole.Count | Should -Be 1
+        $participantRole[0].role | Should -Be 'Contributor'
+        $participantRole[0].principal.id | Should -Be $script:P1
+        # Lab 04's Airflow connection signs in as the workspace identity, with Contributor and no more.
+        $identityRole = @($workspace[0].Roles | Where-Object { $_.principal.type -eq 'ServicePrincipal' })
+        $identityRole.Count | Should -Be 1
+        $identityRole[0].principal.id | Should -Be $workspace[0].IdentityId
+        $identityRole[0].role | Should -Be 'Contributor'
 
         Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
 
@@ -135,6 +142,28 @@ Describe 'deploy-lab.ps1: one participant' {
         ($credentials | Where-Object name -eq 'Fabric workspace').value | Should -Be $workspace[0].DisplayName
         ($credentials | Where-Object name -eq 'Fabric capacity').note | Should -Match 'Paused until your organizers activate it'
         ($credentials | Where-Object name -eq 'Fabric capacity SKU').value | Should -Be 'F2'
+        $global:FakeCloud.Deployments[0].Parameters.lab06ParticipantNumber | Should -BeNullOrEmpty
+    }
+
+    It 'names the Lab 06 accounts after the participant number and keeps existing accounts on a rerun' {
+        New-FakePlatformLab $script:Sub 'rg-labuser-0010' $script:P1
+        $output = Invoke-ParticipantHook $script:P1 'rg-labuser-0010'
+        $global:FakeCloud.Deployments[0].Parameters.lab06ParticipantNumber | Should -Be '0010'
+        ((Get-Credential $output) | Where-Object name -eq 'CosmosAccountName').value | Should -Be 'cosmosdb-fakehash-0010'
+
+        # A group deployed under the earlier naming keeps its accounts: a rerun never builds a second pair.
+        New-FakeCloud
+        New-FakePlatformLab $script:Sub 'rg-labuser-0011' $script:P2
+        Add-FakeResource $script:Sub 'rg-labuser-0011' 'Microsoft.DocumentDB/databaseAccounts' 'cosmosbc-legacy' @{}
+        Add-FakeResource $script:Sub 'rg-labuser-0011' 'Microsoft.CognitiveServices/accounts' 'cosmosbc-legacy' @{}
+        $output = Invoke-ParticipantHook $script:P2 'rg-labuser-0011'
+
+        $global:FakeCloud.Deployments[0].Kind | Should -Be 'InPlace'
+        $credentials = Get-Credential $output
+        ($credentials | Where-Object name -eq 'CosmosAccountName').value | Should -Be 'cosmosbc-legacy'
+        ($credentials | Where-Object name -eq 'FoundryEndpoint').value | Should -Be 'https://cosmosbc-legacy.services.ai.azure.com'
+        $resources = $global:FakeCloud.Groups["$($script:Sub)/rg-labuser-0011"].Resources
+        @($resources | Where-Object { $_.type -match '^Microsoft\.(DocumentDB/databaseAccounts|CognitiveServices/accounts)$' }).Count | Should -Be 2
     }
 
     It 'skips preferred regions without F2 before the helper can recycle the group' {
@@ -160,6 +189,7 @@ Describe 'deploy-lab.ps1: one participant' {
         @($global:FakeCloud.Calls | Where-Object { $_ -match 'suspend$' }).Count | Should -Be 0
         @($global:FakeCloud.Calls | Where-Object { $_ -eq 'POST /v1/workspaces' }).Count | Should -Be 0
         @($global:FakeCloud.Calls | Where-Object { $_ -match '^POST /v1/workspaces/.+/roleAssignments$' }).Count | Should -Be 0
+        @($global:FakeCloud.Calls | Where-Object { $_ -match 'provisionIdentity$' }).Count | Should -Be 0
         @($global:FakeCloud.Workspaces.Values).Count | Should -Be 1
         Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
         ((Get-Credential $output) | Where-Object name -eq 'Fabric capacity').note | Should -Match 'Active'
@@ -211,6 +241,16 @@ Describe 'deploy-lab.ps1: one participant' {
         @($global:FakeCloud.Capacities.Values)[0].State | Should -Be 'Paused'
     }
 
+    It 'still delivers the lab when the workspace identity for the optional Airflow step cannot be created' {
+        New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
+        $global:FakeCloud.FailIdentityProvisioning = $true
+        $output = Invoke-ParticipantHook $script:P1 'rg-p1'
+
+        Should -Invoke Write-Warning -ParameterFilter { $Message -match "workspace identity for Lab 04's optional Airflow step" }
+        (Get-Credential $output).Count | Should -Be 15
+        @($global:FakeCloud.Capacities.Values)[0].State | Should -Be 'Paused'
+    }
+
     It 'fails without credentials when the participant inherits a role it cannot remove' {
         New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
         Add-FakeRoleAssignment '/providers/Microsoft.Management/managementGroups/event' $script:Owner $script:P1 | Out-Null
@@ -251,7 +291,10 @@ Describe 'deploy-lab.ps1: one participant' {
         @($global:FakeCloud.Workspaces.Values).Count | Should -Be 2
         ($first | Where-Object name -eq 'Fabric workspace').value | Should -Not -Be ($second | Where-Object name -eq 'Fabric workspace').value
         ($first | Where-Object name -eq 'Fabric capacity').value | Should -Not -Be ($second | Where-Object name -eq 'Fabric capacity').value
-        foreach ($workspace in $global:FakeCloud.Workspaces.Values) { $workspace.Roles.Count | Should -Be 1 }
+        foreach ($workspace in $global:FakeCloud.Workspaces.Values) {
+            @($workspace.Roles | Where-Object { $_.principal.type -eq 'User' }).Count | Should -Be 1
+            @($workspace.Roles | Where-Object { $_.principal.type -ne 'User' } | ForEach-Object { $_.principal.id }) | Should -Be @($workspace.IdentityId)
+        }
         Assert-OnlyOwnGroupAccess $script:P1 'rg-p1'
         Assert-OnlyOwnGroupAccess $script:P2 'rg-p2'
     }

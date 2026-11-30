@@ -20,7 +20,7 @@ principal has no Microsoft Graph permissions.
   accept every IPv4 address, so neither participants nor the runner need an IP list; every data
   plane stays Microsoft Entra only.
 - **The console identity administers Lab 05.** It is the Azure SQL Entra administrator (its
-  application ID as SID), a PostgreSQL Entra administrator (the service resolves its name) and a
+  application ID as SID), a PostgreSQL Entra administrator (registered under its application ID) and a
   Cosmos DB data contributor.
 - **The global hook prepares Lab 05 completely**: data, monitoring and a read-only login per
   participant, each step skipped once done. Azure SQL uses the `System.Data.SqlClient` that ships with

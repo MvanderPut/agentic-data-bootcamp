@@ -8,12 +8,12 @@ In this bootcamp you build **Summit & Spoke**, an outdoor and bike store website
 
 | File | What it is |
 |---|---|
-| [`.github/copilot-instructions.md`](.github/copilot-instructions.md) | The **instructions** (the "constitution"). Copilot reads it automatically in every chat. It sets the guardrails: plain HTML, CSS and JavaScript, no backend, protect credentials, build one step at a time, and how to connect to Azure. |
+| [`resources/copilot-instructions.md`](resources/copilot-instructions.md) | The **instructions** (the "constitution"). Copy it to `.github/copilot-instructions.md` in your bootcamp workspace in step 00b so Copilot reads it automatically in every chat. It sets the guardrails: plain HTML, CSS and JavaScript, no backend, protect credentials, build one step at a time, and how to connect to Azure. |
 | [`resources/prompt.txt`](resources/prompt.txt) | The **prompts**. Numbered steps that you paste into Copilot chat one at a time, in order. |
 
 ## How it works
 
-1. Copilot follows the instructions file for the whole session, so every step stays within the same rules.
+1. Copy the constitution into your workspace in step 00b and discuss and accept it with Copilot in step 01. Copilot follows it for the whole session, so every step stays within the same rules.
 2. You paste the next prompt from `prompt.txt` into Copilot chat.
 3. Copilot builds it, tests it and reports what changed. You check the result in the browser before moving on.
 

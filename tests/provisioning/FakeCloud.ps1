@@ -24,6 +24,7 @@ function New-FakeCloud {
         Deployments         = [System.Collections.Generic.List[hashtable]]::new()
         FailWorkspaceCreate = $false
         FailAfterPostgres   = $false
+        FailIdentityProvisioning = $false
         Lab05Parameters     = $null
         Lab05Data           = [System.Collections.Generic.List[hashtable]]::new()
         FabricListDelay     = 0
@@ -234,7 +235,9 @@ function Invoke-FakeArm([string]$Method, [string]$Path, [hashtable]$Query, $Body
 }
 
 function Get-FakeWorkspaceJson($Workspace) {
-    @{ id = $Workspace.Id; displayName = $Workspace.DisplayName; type = 'Workspace'; capacityId = $Workspace.CapacityId; capacityAssignmentProgress = 'Completed' }
+    $json = @{ id = $Workspace.Id; displayName = $Workspace.DisplayName; type = 'Workspace'; capacityId = $Workspace.CapacityId; capacityAssignmentProgress = 'Completed' }
+    if ($Workspace['IdentityId']) { $json.workspaceIdentity = @{ applicationId = [guid]::NewGuid().ToString(); servicePrincipalId = $Workspace.IdentityId } }
+    $json
 }
 
 function Invoke-FakeFabric([string]$Method, [string]$Path, $Body) {
@@ -263,6 +266,13 @@ function Invoke-FakeFabric([string]$Method, [string]$Path, $Body) {
         return New-FakeResponse 201 @{ id = $id; displayName = $Body.displayName }
     }
     if ($Path -match '^/v1/workspaces/([^/]+)$') { return New-FakeResponse 200 (Get-FakeWorkspaceJson $cloud.Workspaces[$Matches[1]]) }
+    if ($Path -match '^/v1/workspaces/([^/]+)/provisionIdentity$' -and $Method -eq 'POST') {
+        if ($cloud.FailIdentityProvisioning) { return New-FakeResponse 403 @{ errorCode = 'InsufficientPrivileges'; message = 'no' } }
+        $workspace = $cloud.Workspaces[$Matches[1]]
+        if ($workspace['IdentityId']) { return New-FakeResponse 400 @{ errorCode = 'WorkspaceIdentityAlreadyExists'; message = 'exists' } }
+        $workspace.IdentityId = [guid]::NewGuid().ToString()
+        return New-FakeResponse 200 @{ applicationId = [guid]::NewGuid().ToString(); servicePrincipalId = $workspace.IdentityId }
+    }
     if ($Path -match '^/v1/workspaces/([^/]+)/assignToCapacity$') {
         $cloud.Workspaces[$Matches[1]].CapacityId = $Body.capacityId
         return New-FakeResponse 200
@@ -321,10 +331,14 @@ function Invoke-FakeTemplate([string]$ResourceGroupName, [string]$TemplateFile, 
         $capacityTags = @{} + $Parameters.tags
         $capacityTags['bootcamp-component'] = 'participant-capacity'
         Add-FakeResource $sub $ResourceGroupName 'Microsoft.Fabric/capacities' $name $capacityTags
-        $account = 'cosmosbc-' + $ResourceGroupName.ToLowerInvariant()
+        # Like the template: names end with the participant number, and existing accounts keep theirs.
+        $suffix = if ($Parameters.lab06ParticipantNumber) { "fakehash-$($Parameters.lab06ParticipantNumber)" } else { $ResourceGroupName.ToLowerInvariant() }
+        $account = if ($Parameters.lab06ExistingCosmosAccountName) { $Parameters.lab06ExistingCosmosAccountName } else { "cosmosdb-$suffix" }
+        $foundryName = if ($Parameters.lab06ExistingFoundryAccountName) { $Parameters.lab06ExistingFoundryAccountName } else { "foundry-$suffix" }
         Add-FakeResource $sub $ResourceGroupName 'Microsoft.DocumentDB/databaseAccounts' $account @{ 'bootcamp-component' = 'lab06' }
+        Add-FakeResource $sub $ResourceGroupName 'Microsoft.CognitiveServices/accounts' $foundryName @{ 'bootcamp-component' = 'lab06' }
         # The template's only Azure RBAC grant: model access on the participant's own Foundry account.
-        $foundry = "/subscriptions/$sub/resourceGroups/$ResourceGroupName/providers/Microsoft.CognitiveServices/accounts/foundry-$($ResourceGroupName.ToLowerInvariant())"
+        $foundry = "/subscriptions/$sub/resourceGroups/$ResourceGroupName/providers/Microsoft.CognitiveServices/accounts/$foundryName"
         foreach ($principalId in @($Parameters.participantObjectIds)) {
             if (-not @($cloud.RoleAssignments | Where-Object { $_.properties.scope -eq $foundry -and $_.properties.principalId -eq $principalId })) {
                 Add-FakeRoleAssignment $foundry $global:FakeOpenAiUserRoleId $principalId | Out-Null
@@ -333,7 +347,7 @@ function Invoke-FakeTemplate([string]$ResourceGroupName, [string]$TemplateFile, 
         return @{
             capacityName = $name; capacityResourceId = $cloud.Capacities[$name].Id; capacityLocation = $group.Location
             cosmosAccountName = $account; cosmosEndpoint = "https://$account.documents.azure.com:443/"; cosmosDatabase = 'cosmosbc'
-            foundryEndpoint = "https://$account.services.ai.azure.com"; openAiEndpoint = "https://$account.openai.azure.com/"
+            foundryEndpoint = "https://$foundryName.services.ai.azure.com"; openAiEndpoint = "https://$foundryName.openai.azure.com/"
             chatDeployment = 'gpt-5.4-mini'; embeddingDeployment = 'text-embedding-3-small'; embeddingDimensions = 1536
         }
     }
@@ -394,7 +408,7 @@ function global:Get-MhhLabUser {
 function global:Invoke-MhhDeploymentWithRegionFallback {
     param($PreferredLocations, $ResourceGroupName, $RgOwnerEntraObjectIds, $TemplateFile, $TemplateParameterObject,
         $DeploymentNamePrefix, [hashtable]$Tag)
-    $global:FakeCloud.Deployments.Add(@{ Kind = 'RegionFallback'; Bound = @($PSBoundParameters.Keys); Regions = @($PreferredLocations) })
+    $global:FakeCloud.Deployments.Add(@{ Kind = 'RegionFallback'; Bound = @($PSBoundParameters.Keys); Regions = @($PreferredLocations); Parameters = $TemplateParameterObject })
     $location = @($PreferredLocations)[0]
     Add-FakeResourceGroup $global:FakeContextSubscription $ResourceGroupName $location | Out-Null
     $outputs = Invoke-FakeTemplate -ResourceGroupName $ResourceGroupName -TemplateFile $TemplateFile -Parameters $TemplateParameterObject
@@ -402,7 +416,7 @@ function global:Invoke-MhhDeploymentWithRegionFallback {
 }
 function global:New-AzResourceGroupDeployment {
     param($Name, $ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode, $ErrorAction)
-    $global:FakeCloud.Deployments.Add(@{ Kind = 'InPlace'; Bound = @($PSBoundParameters.Keys); Regions = @() })
+    $global:FakeCloud.Deployments.Add(@{ Kind = 'InPlace'; Bound = @($PSBoundParameters.Keys); Regions = @(); Parameters = $TemplateParameterObject })
     $outputs = Invoke-FakeTemplate -ResourceGroupName $ResourceGroupName -TemplateFile $TemplateFile -Parameters $TemplateParameterObject
     $wrapped = @{}
     foreach ($key in $outputs.Keys) { $wrapped[$key] = [pscustomobject]@{ Value = $outputs[$key] } }

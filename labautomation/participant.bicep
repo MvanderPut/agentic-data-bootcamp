@@ -25,6 +25,16 @@ param tags object = {}
 @description('Optional seed for the Lab 06 account names; change it only if a soft-deleted name blocks a redeployment.')
 param lab06NameSeed string = ''
 
+@description('Trailing number of the participant\'s resource group (rg-labuser-0010 gives 0010): the Lab 06 account names end with it.')
+@maxLength(8)
+param lab06ParticipantNumber string = ''
+
+@description('Cosmos DB account the resource group already holds; a rerun keeps its name.')
+param lab06ExistingCosmosAccountName string = ''
+
+@description('Foundry account the resource group already holds; a rerun keeps its name.')
+param lab06ExistingFoundryAccountName string = ''
+
 module fabric 'modules/fabric-capacity.bicep' = {
   name: 'bootcamp-fabric-capacity'
   params: {
@@ -41,6 +51,9 @@ module lab06 'modules/lab06-cosmos-foundry.bicep' = {
     location: location
     participantObjectIds: participantObjectIds
     nameSeed: lab06NameSeed
+    participantNumber: lab06ParticipantNumber
+    existingCosmosAccountName: lab06ExistingCosmosAccountName
+    existingFoundryAccountName: lab06ExistingFoundryAccountName
     tags: union(tags, { 'bootcamp-component': 'lab06' })
   }
 }

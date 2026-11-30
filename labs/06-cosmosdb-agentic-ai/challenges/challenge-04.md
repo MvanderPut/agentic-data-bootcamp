@@ -4,19 +4,26 @@
 
 ## Goal
 
-Turn the working chat into the **Summit & Spoke** outdoor and bike store website, and give it a winter vibe.
+Make the working app look like a real outdoor and bike store, then add a winter vibe.
 
-## Actions
+## Prompts
 
-* Restyle the site so it looks like a real outdoor and bike store (prompt 11).
-* Give the store a winter look (prompt 12).
+Paste these prompts from [prompt.txt](../resources/prompt.txt) one at a time. Check the store in Live Server before adding the winter styling.
+
+```text
+11. Pimp the website. Make it look like a real outdoor and bike store.
+```
+
+```text
+12. It is winter, can you give the bike store a bit of a winter vibe?
+```
 
 ## Success criteria
 
-* The site looks like a store, with the AI gear expert still working.
-* Chat, product search and `CosmosDBadmin.html` still work as before.
-* The site stays usable on a 400 px-wide screen and with the keyboard only.
-* User, model and product text is still rendered as text, not as HTML.
+* The site looks like an outdoor and bike store with visible winter styling.
+* Chat, RAG and `CosmosDBadmin.html` still work.
+* Keyboard access, a 400 px-wide screen and safe text rendering are preserved.
+* Both styling steps were checked in the browser, with changes and checks summarized.
 
 ## Learning resources
 

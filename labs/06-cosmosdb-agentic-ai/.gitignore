@@ -2,3 +2,5 @@ chatapp/
 chatapp-example/
 multitenant/
 deploy/
+.github/
+scripts/

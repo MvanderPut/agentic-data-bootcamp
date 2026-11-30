@@ -5,7 +5,7 @@ BeforeAll {
         @{ N = '01'; Folder = 'labs/01-foundations' }
         @{ N = '02'; Folder = 'labs/02-agentic-ai-for-analysts' }
         @{ N = '03'; Folder = 'labs/03-zava-lakehouse' }
-        @{ N = '04'; Folder = 'labs/04-placeholder' }
+        @{ N = '04'; Folder = 'labs/04-dbt-airflow' }
         @{ N = '05'; Folder = 'labs/05-db-ai-engineering' }
         @{ N = '06'; Folder = 'labs/06-cosmosdb-agentic-ai' }
     )
@@ -86,6 +86,9 @@ Describe 'Content pack' {
         foreach ($folder in 'labs/02-agentic-ai-for-analysts', 'labs/03-zava-lakehouse', 'labs/05-db-ai-engineering', 'labs/06-cosmosdb-agentic-ai') {
             Join-Path $script:Root "$folder/.github/copilot-instructions.md" | Should -Exist
         }
+        # Lab 06 participants download the constitution from resources/; the lab folder's own copy must match it.
+        Get-Text 'labs/06-cosmosdb-agentic-ai/resources/copilot-instructions.md' |
+            Should -BeExactly (Get-Text 'labs/06-cosmosdb-agentic-ai/.github/copilot-instructions.md')
         Join-Path $script:Root 'labs/02-agentic-ai-for-analysts/.github/copilot/settings.json' | Should -Exist
         Join-Path $script:Root '.github/copilot-instructions.md' | Should -Not -Exist
         $defaults = Get-Text 'labautomation/lab-defaults.json' | ConvertFrom-Json

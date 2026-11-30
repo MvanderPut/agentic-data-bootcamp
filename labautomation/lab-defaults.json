@@ -4,7 +4,7 @@
   "deploymentType": "resourcegroup",
   "labsPerSubscription": 5,
   "preferredLocation": "swedencentral, northeurope, westeurope",
-  "estimatedDailyCostsUsd": 9.62,
+  "estimatedDailyCostsUsd": 11.12,
   "estimatedSharedDeploymentDailyCostsUsd": 0,
   "estimatedGlobalDeploymentDailyCostsUsd": 7,
   "Quality": "Testing",

@@ -4,12 +4,12 @@ Non GHCP, Init:
 
 GHCP, Init:
 
-00b. Create new folder .github and copy the constitution file .github/copilot-instructions.md from this lab's folder (labs/06-cosmosdb-agentic-ai in the bootcamp's Student ZIP, or https://github.com/Natethebuilder/agentic-data-bootcamp/blob/main/labs/06-cosmosdb-agentic-ai/.github/copilot-instructions.md) into it
+00b. Create new folder .github and download the constitution from https://raw.githubusercontent.com/Natethebuilder/agentic-data-bootcamp/main/labs/06-cosmosdb-agentic-ai/resources/copilot-instructions.md. Save it as .github/copilot-instructions.md in the workspace.
 00c. Install the extension "Live Server" (Ritwick Dey, ritwickdey.LiveServer) via the Extensions view, or run code --install-extension ritwickdey.LiveServer.
 00d. Fill in the values from your lab dashboard. They are used in all remaining steps:
-COSMOS_ACCOUNT_NAME = "<<CosmosAccountName, e.g. cosmosbc-akxrmfe6rcnty>>"
+COSMOS_ACCOUNT_NAME = "<<CosmosAccountName, e.g. cosmosdb-akxrmfe6rcnty-0010>>"
 COSMOS_DATABASE = "<<CosmosDatabase, e.g. cosmosbc>>"
-FOUNDRY_ENDPOINT = "<<FoundryEndpoint, e.g. https://cosmosbc-akxrmfe6rcnty.services.ai.azure.com>>"
+FOUNDRY_ENDPOINT = "<<FoundryEndpoint, e.g. https://foundry-akxrmfe6rcnty-0010.services.ai.azure.com>>"
 CHAT_DEPLOYMENT = "<<ChatDeploymentName, e.g. gpt-5.4-mini>>"
 
 GHCP, Connectivity:

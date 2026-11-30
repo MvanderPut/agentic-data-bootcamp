@@ -1,0 +1,9 @@
+version: 2
+sources:
+  - name: seed
+    database: "{{ target.lakehouse }}"
+    schema: seed
+    tables:
+      - name: customers
+      - name: products
+      - name: orders
