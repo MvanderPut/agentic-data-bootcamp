@@ -21,7 +21,7 @@ Paste these prompts from [prompt.txt](../resources/prompt.txt) one at a time. Te
 Use Live Server only. If Copilot cannot start it, open `chatapp/index.html` with Live Server yourself and share the URL. Nothing is deployed to Azure.
 
 ```text
-07. Connect the chat to the real LLM and keep the conversation history in Cosmos DB.
+07. Connect the chat to the real LLM at <FOUNDRY_ENDPOINT from 00d> and keep the conversation history in Cosmos DB at <COSMOS_ENDPOINT from 00d>, database "<COSMOS_DATABASE from 00d>".
 ```
 
 ## Success criteria

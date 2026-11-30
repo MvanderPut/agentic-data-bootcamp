@@ -8,10 +8,10 @@ Vectorize the product catalog into Cosmos DB and use it to answer questions with
 
 ## Prompts
 
-Copy [products.sample.json](../resources/products.sample.json) into your bootcamp workspace. Paste these prompts from [prompt.txt](../resources/prompt.txt) one at a time, using your Foundry endpoint from 00d.
+Copy [products.sample.json](../resources/products.sample.json) into your bootcamp workspace. Paste these prompts from [prompt.txt](../resources/prompt.txt) one at a time, reusing `COSMOS_ENDPOINT`, `COSMOS_DATABASE` and `FOUNDRY_ENDPOINT` from 00d for the import, admin page and RAG.
 
 ```text
-08. Vectorize the product file in products.sample.json and add this to products container in Cosmos DB. Use embeddingsmodel "text-embedding-3-small" in Foundry endpoint <FOUNDRY_ENDPOINT from 00d>
+08. Vectorize the product file in products.sample.json and add this to products container in Cosmos DB at <COSMOS_ENDPOINT from 00d>, database "<COSMOS_DATABASE from 00d>". Use embeddingsmodel "text-embedding-3-small" in Foundry endpoint <FOUNDRY_ENDPOINT from 00d>
 ```
 
 ```text
