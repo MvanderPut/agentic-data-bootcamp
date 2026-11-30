@@ -99,7 +99,8 @@ above 5 and its parameter block is unchanged; a failure stops the whole deployme
 - Azure SQL Database `checkoutdb` (serverless, 2 vCores maximum, auto-pause after 60 minutes),
   Azure Database for PostgreSQL flexible server (`Standard_D2ds_v5`, PostgreSQL 16, Query Store,
   `pg_stat_statements`, `hypopg`) with database `checkout`, and Cosmos DB for NoSQL (`orders` and
-  `orders_tuned`, 400 RU/s each, free tier when no other account in the subscription uses it).
+  `orders_tuned`, 400 RU/s each, free tier when no other account in the subscription uses it and the
+  subscription is not Microsoft-internal; MicroHack lab subscriptions are internal and can't use it).
 - Microsoft Entra only, no passwords or keys. The console's deploying identity, the service principal
   the console runs as, is the SQL and PostgreSQL Entra administrator and a Cosmos DB data contributor,
   so there is no organizer account or group to configure. The endpoints accept connections from any

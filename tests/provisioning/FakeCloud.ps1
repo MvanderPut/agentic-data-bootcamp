@@ -29,6 +29,8 @@ function New-FakeCloud {
         FabricListDelay     = 0
         ExtraFabricCapacities = [System.Collections.Generic.List[hashtable]]::new()
         StatesAtDeploy      = [System.Collections.Generic.List[string]]::new()
+        # MicroHack lab subscriptions are Microsoft-internal.
+        QuotaId             = 'Internal_2014-09-01'
     }
 }
 
@@ -124,6 +126,9 @@ function Invoke-FakeArm([string]$Method, [string]$Path, [hashtable]$Query, $Body
     $cloud = $global:FakeCloud
     $p = $Path.TrimEnd('/')
     $lower = $p.ToLowerInvariant()
+    if ($lower -match '^/subscriptions/([^/]+)$' -and $Method -eq 'GET') {
+        return New-FakeResponse 200 @{ subscriptionId = $Matches[1]; subscriptionPolicies = @{ quotaId = $cloud.QuotaId } }
+    }
     if ($lower -match '^/subscriptions/([^/]+)/providers/([^/]+)$' -and $Method -eq 'GET') {
         $namespace = ($p -split '/')[-1]
         $state = if ($cloud.Providers.ContainsKey($namespace)) { $cloud.Providers[$namespace] } else { 'Registered' }
@@ -279,7 +284,7 @@ function Invoke-FakeFabric([string]$Method, [string]$Path, $Body) {
 }
 
 function Invoke-FakeRequest {
-    param([string]$Method, [string]$Uri, $Body)
+    param([string]$Method, [string]$Uri, $Body, [string]$ContentType)
     $Method = $Method.ToUpperInvariant()
     $parsed = [uri]$Uri
     $path = [uri]::UnescapeDataString($parsed.AbsolutePath)
@@ -290,6 +295,10 @@ function Invoke-FakeRequest {
         $query[[uri]::UnescapeDataString($key)] = [uri]::UnescapeDataString([string]$value)
     }
     $global:FakeCloud.Calls.Add("$Method $path")
+    if ($Method -in 'POST', 'PUT', 'PATCH' -and $ContentType -notlike 'application/json*') {
+        # PowerShell sends an empty POST as a form post unless told otherwise; PostgreSQL rejects that.
+        return New-FakeResponse 415 @{ error = @{ code = 'UnsupportedMediaType'; message = "Unsupported media type '$ContentType'." } }
+    }
     $parsedBody = if ($Body) { $Body | ConvertFrom-Json -AsHashtable } else { $null }
     if ($parsed.Host -eq 'management.azure.com') { return Invoke-FakeArm $Method $path $query $parsedBody }
     if ($parsed.Host -eq 'api.fabric.microsoft.com') { return Invoke-FakeFabric $Method $path $parsedBody }
@@ -329,6 +338,7 @@ function Invoke-FakeTemplate([string]$ResourceGroupName, [string]$TemplateFile, 
         }
     }
     $cloud.Lab05Parameters = $Parameters
+    if ($Parameters.cosmosFreeTier -and $cloud.QuotaId -like 'Internal*') { throw 'FakeCloud: Free tier is not supported for Internal subscriptions.' }
     $server = 'psql-dbai-' + $ResourceGroupName.ToLowerInvariant()
     $existing = $cloud.Postgres[$server]
     $cloud.StatesAtDeploy.Add($(if ($existing) { $existing.State } else { 'new' }))

@@ -28,10 +28,10 @@ param adminObjectId string
 ])
 param adminPrincipalType string = 'ServicePrincipal'
 
-@description('Azure SQL identifies a service principal administrator by its application (client) ID and a user by its object ID.')
+@description('Azure SQL identifies a service principal administrator by its application (client) ID and a user by its object ID. A service principal\'s PostgreSQL role is also named after it.')
 param adminSqlSid string
 
-@description('Administrator name in Azure SQL. For a user also the PostgreSQL role name; for a service principal PostgreSQL resolves the name itself.')
+@description('Administrator name in Azure SQL; for a user also the PostgreSQL role name.')
 @minLength(1)
 param adminLogin string
 
@@ -59,7 +59,7 @@ param postgresSkuTier string = 'GeneralPurpose'
 @minValue(400)
 param cosmosContainerThroughput int = 400
 
-@description('Apply the Cosmos DB free tier (first 1,000 RU/s and 25 GB free). Only one account per subscription can use it, and it can only be set when the account is created.')
+@description('Apply the Cosmos DB free tier (first 1,000 RU/s and 25 GB free). Only one account per subscription can use it, Microsoft-internal subscriptions cannot, and it can only be set when the account is created.')
 param cosmosFreeTier bool = false
 
 @description('Tags applied to every resource, including the bootcamp tags the organizer lifecycle script filters on.')
@@ -185,15 +185,18 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   }
 }
 
-// PostgreSQL accepts several Entra administrators. Without a principal name the service looks up the
-// service principal's display name itself; global-event-deploy.ps1 reads it back to sign in.
+// PostgreSQL accepts several Entra administrators, each a role named after its principalName, which this
+// API version requires. Any name works because the role is bound to the object ID: a user keeps its UPN, the
+// console's service principal uses its application ID. global-event-deploy.ps1 reads the name back to sign in.
+// Keep the name stable: a second record for the same object ID under another name blocks the update.
 resource postgresAdmin 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2024-08-01' = {
   parent: postgres
   name: adminObjectId
-  properties: union({
+  properties: {
     principalType: adminPrincipalType
+    principalName: adminPrincipalType == 'User' ? adminLogin : adminSqlSid
     tenantId: tenant().tenantId
-  }, adminPrincipalType == 'User' ? { principalName: adminLogin } : {})
+  }
 }
 
 resource postgresFirewall 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {

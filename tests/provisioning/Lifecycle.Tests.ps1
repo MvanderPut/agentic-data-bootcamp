@@ -28,7 +28,7 @@ BeforeAll {
 Describe 'Organizer lifecycle' {
     BeforeEach {
         New-FakeCloud
-        Mock Invoke-WebRequest { Invoke-FakeRequest -Method $Method -Uri $Uri -Body $Body }
+        Mock Invoke-WebRequest { Invoke-FakeRequest -Method $Method -Uri $Uri -Body $Body -ContentType $ContentType }
         Mock Start-Sleep {}
         Mock Write-Host {}
         Mock Write-Warning {}
