@@ -48,7 +48,7 @@ BeforeAll {
 Describe 'Lab 00 provisioning hooks' {
 BeforeEach {
     New-FakeCloud
-    Mock Invoke-WebRequest { Invoke-FakeRequest -Method $Method -Uri $Uri -Body $Body }
+    Mock Invoke-WebRequest { Invoke-FakeRequest -Method $Method -Uri $Uri -Body $Body -ContentType $ContentType }
     Mock Start-Sleep {}
     Mock Write-Host {}
     Mock Write-Warning {}
@@ -291,7 +291,7 @@ Describe 'global-event-deploy.ps1: the shared Lab 05 environment' {
         ($setup.Participants | ForEach-Object { "$($_.Id)=$($_.UserPrincipalName)" }) |
             Should -Be @("$($script:P1)=user-000011@contoso.example", "$($script:P2)=user-000012@contoso.example")
         @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
-        @($global:FakeCloud.Cosmos.Values)[0].FreeTier | Should -BeTrue
+        @($global:FakeCloud.Cosmos.Values)[0].FreeTier | Should -BeFalse
         foreach ($participant in $script:P1, $script:P2) {
             $roles = @(Get-FakeParticipantRole $participant)
             $roles.Count | Should -Be 1
@@ -302,6 +302,13 @@ Describe 'global-event-deploy.ps1: the shared Lab 05 environment' {
         $credentials.name | Should -Be @('Lab 05 resource group', 'Lab 05 SQL server', 'Lab 05 SQL database',
             'Lab 05 PostgreSQL host', 'Lab 05 PostgreSQL database', 'Lab 05 Cosmos DB endpoint', 'Lab 05 Cosmos DB database')
         $credentials.value | Should -Not -Match '\.signature|password|secret'
+    }
+
+    It 'uses the Cosmos DB free tier only on a subscription that allows it' {
+        $global:FakeCloud.QuotaId = 'PayAsYouGo_2014-09-01'
+        Invoke-GlobalHook | Out-Null
+
+        $global:FakeCloud.Lab05Parameters.cosmosFreeTier | Should -BeTrue
     }
 
     It 'keeps every other lab deployable when the Lab 05 data setup fails' {

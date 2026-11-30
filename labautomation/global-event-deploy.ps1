@@ -94,9 +94,15 @@ if ($postgresName) {
 # running. Every other state, including an interrupted start, ends stopped.
 $keepPostgresRunning = $postgresStateBefore -eq 'Ready'
 
-# The free tier can only be chosen at creation, and only one account per subscription may use it.
+# The free tier can only be chosen at creation, only one account per subscription may use it, and
+# Microsoft-internal subscriptions, such as the MicroHack lab subscriptions, cannot use it at all.
+$quotaId = [string](Get-LabValue (Get-LabValue (Invoke-LabRestRequest -Audience Arm `
+                -Uri "/subscriptions/${SubscriptionId}?api-version=2022-12-01").Body 'subscriptionPolicies') 'quotaId')
 $existingCosmos = @($resources | Where-Object { [string](Get-LabValue $_ 'type') -eq 'Microsoft.DocumentDB/databaseAccounts' })
-if ($existingCosmos.Count -gt 0) {
+if ($quotaId -like 'Internal*') {
+    $cosmosFreeTier = $false
+}
+elseif ($existingCosmos.Count -gt 0) {
     $account = (Invoke-LabRestRequest -Audience Arm -Uri "$([string](Get-LabValue $existingCosmos[0] 'id'))?api-version=2024-11-15").Body
     $cosmosFreeTier = [bool](Get-LabValue (Get-LabValue $account 'properties') 'enableFreeTier')
 }
@@ -105,7 +111,7 @@ else {
             Where-Object { [bool](Get-LabValue (Get-LabValue $_ 'properties') 'enableFreeTier') })
     $cosmosFreeTier = $freeTierAccounts.Count -eq 0
 }
-Write-LabLog "Cosmos DB free tier: $cosmosFreeTier."
+Write-LabLog "Cosmos DB free tier: $cosmosFreeTier (subscription offer '$quotaId')."
 
 $template = Join-Path $PSScriptRoot 'lab05-shared.bicep'
 $parameters = @{

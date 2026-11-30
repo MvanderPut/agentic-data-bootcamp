@@ -401,7 +401,7 @@ function Get-LabPostgresAdministratorName {
         [Parameter(Mandatory)][string]$ServerName,
         [Parameter(Mandatory)][string]$ObjectId
     )
-    # The role name an Entra administrator signs in with; the service resolved it from Microsoft Entra ID.
+    # The role name an Entra administrator signs in with: the principal name lab05-shared.bicep registered.
     $uri = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.DBforPostgreSQL/" +
         "flexibleServers/$ServerName/administrators/${ObjectId}?api-version=$LabPostgresApiVersion"
     $name = [string](Get-LabValue (Get-LabValue (Invoke-LabRestRequest -Audience Arm -Uri $uri).Body 'properties') 'principalName')

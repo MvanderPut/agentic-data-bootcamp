@@ -218,6 +218,10 @@ function Invoke-LabRestRequest {
             $request.Body = $payload
             $request.ContentType = 'application/json; charset=utf-8'
         }
+        elseif ($Method -in 'POST', 'PUT', 'PATCH') {
+            # PowerShell labels an empty POST as a form post, which PostgreSQL rejects with HTTP 415.
+            $request.ContentType = 'application/json'
+        }
         try {
             $response = Invoke-WebRequest @request
         }

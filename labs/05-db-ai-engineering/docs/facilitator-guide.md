@@ -147,7 +147,8 @@ tracks and this runbook on one page.
 Retail list prices in USD (Sweden Central and West Europe, November 2026). The session day costs
 roughly $5 to $10. The console deployment loads Cosmos DB at 10,000 RU/s per container for a few
 minutes, billed as one hour: about $1.50 per load. Only one Cosmos DB account per subscription can use the free tier, and only when
-the account is created: the global hook applies it when no other account in the subscription uses it.
+the account is created: the global hook applies it when no other account in the subscription uses it. Microsoft-internal
+subscriptions, which include the MicroHack lab subscriptions, can't use it.
 Database Hub and its performance monitoring are free.
 
 ## 5. After the event
