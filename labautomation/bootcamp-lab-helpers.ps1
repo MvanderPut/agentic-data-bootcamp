@@ -120,9 +120,17 @@ function Get-LabDeployingPrincipal {
         if ($upn -notmatch '^[^@\s#]+@[^@\s]+$') {
             throw 'Run local tests as a member user with a user principal name, or as a service principal.'
         }
-        return [pscustomobject]@{ ObjectId = $objectId.ToLowerInvariant(); Kind = 'User'; CapacityAdministrator = $upn }
+        return [pscustomobject]@{ ObjectId = $objectId.ToLowerInvariant(); Kind = 'User'; CapacityAdministrator = $upn; AppId = '' }
     }
-    return [pscustomobject]@{ ObjectId = $objectId.ToLowerInvariant(); Kind = 'ServicePrincipal'; CapacityAdministrator = $objectId }
+    # Azure SQL identifies a service principal administrator by its application (client) ID.
+    $appId = [string](Get-LabValue $claims 'appid')
+    if (-not $appId) { $appId = [string](Get-LabValue $claims 'azp') }
+    return [pscustomobject]@{
+        ObjectId              = $objectId.ToLowerInvariant()
+        Kind                  = 'ServicePrincipal'
+        CapacityAdministrator = $objectId
+        AppId                 = $(if ($appId -match $LabGuidPattern) { $appId.ToLowerInvariant() } else { '' })
+    }
 }
 
 function Get-LabHeaderValue {
@@ -527,17 +535,6 @@ function New-LabDeterministicGuid {
     $guidBytes[7] = ($guidBytes[7] -band 0x0F) -bor 0x50
     $guidBytes[8] = ($guidBytes[8] -band 0x3F) -bor 0x80
     return ([guid]::new($guidBytes)).ToString()
-}
-
-function Read-LabBootcampSettings {
-    param([Parameter(Mandatory)][string]$Path)
-    if (-not (Test-Path -LiteralPath $Path)) { throw "Bootcamp settings file '$Path' is missing." }
-    try { $settings = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -Depth 10 }
-    catch { throw "Bootcamp settings file '$Path' is not valid JSON: $($_.Exception.Message)" }
-    if ($settings -isnot [System.Collections.IDictionary] -or $settings['lab05'] -isnot [System.Collections.IDictionary]) {
-        throw "Bootcamp settings file '$Path' has no 'lab05' section."
-    }
-    return $settings
 }
 
 function Get-LabResourceGroup {

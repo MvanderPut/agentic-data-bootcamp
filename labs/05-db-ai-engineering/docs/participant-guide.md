@@ -128,6 +128,6 @@ Before you call it fixed, answer these:
 | SQL error 40613 | The database is waking up. Wait a minute and run again. |
 | PostgreSQL refuses the connection or times out | The server is stopped outside the Lab 05 session. Try again while the organizers have the lab running. |
 | Sign-in loops or asks for a password | Use your lab account and its password from the dashboard, in a private browser window. |
-| PostgreSQL rejects your user name | Use your full lab account as the user name. If it still fails, tell the organizers: your login may not have been created yet. |
-| Connection blocked by a firewall | Tell the organizers; your network address must be allowed. |
+| PostgreSQL rejects your user name | Use your full lab account as the user name. If it still fails, tell the organizers: the console deployment creates your login, so they rerun it. |
+| Connection blocked or timing out on every database | Your network may block the database ports (1433 for SQL, 5432 for PostgreSQL). Try another network, such as a phone hotspot. |
 | Database Hub is empty | Wait a few minutes after your first sign-in, then refresh. Use the Azure portal metrics in Step 1 as the fallback. |

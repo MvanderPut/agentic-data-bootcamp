@@ -1,7 +1,6 @@
--- Azure SQL facilitator step 2: the least-privilege role for participants.
--- Run in the user database as the Entra admin:
---   python scripts/run_sql.py --engine sql --file sql/facilitator/02-grant-participants.sql
--- Then add each participant (or the participant group) with sql/facilitator/03-add-participant.sql.
+-- Lab 05, Azure SQL Database: the least-privilege role for participants.
+-- global-event-deploy.ps1 runs it in the user database as the Entra admin on every run, then adds every
+-- event participant to lab_participant.
 -- Participants can read the lab tables, Query Store and DMVs, and view execution plans.
 -- They cannot change data, schema or Query Store settings.
 

@@ -1,9 +1,8 @@
 -- PostgreSQL track: Contoso payments service
--- Run once as the Entra admin against database "checkout".
+-- global-event-deploy.ps1 sends this file as one query, so it runs in one transaction, as the console's
+-- deploying identity against database "checkout", only while payments.scenario does not exist yet.
 -- Creates ~2,000,000 synthetic payments. Deliberately missing the composite index the
 -- merchant dashboard query needs; a single-column index on status exists as a distractor.
-
-\set ON_ERROR_STOP on
 
 DO $$
 BEGIN

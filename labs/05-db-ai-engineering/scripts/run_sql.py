@@ -1,13 +1,12 @@
 """Run a lab .sql file against Azure SQL Database or PostgreSQL with Microsoft Entra auth.
 
-Facilitators use it to seed and configure the lab; it is also handy for rehearsing participant
-scripts under participant permissions.
+The bootcamp's console deployment loads and configures the lab; organizers use this script for the
+facilitator steps on the day and to rehearse participant scripts under participant permissions.
+Sign in as an administrator first: scripts/use-console-environment.ps1 -GrantMeAccess.
 
-    python scripts/run_sql.py --engine sql --file sql/facilitator/00-setup.sql
-    python scripts/run_sql.py --engine pg  --file postgresql/facilitator/00-setup.sql
+    python scripts/run_sql.py --engine pg  --file postgresql/facilitator/10-apply-fix.sql
+    python scripts/run_sql.py --engine pg  --file postgresql/facilitator/11-reset.sql
     python scripts/run_sql.py --engine sql --file sql/01-baseline.sql --as-participant
-    python scripts/run_sql.py --engine sql --file sql/facilitator/03-add-participant.sql \
-        --var Participant="user01@contoso.onmicrosoft.com"
 
 T-SQL files are split on GO. PostgreSQL files are split into single statements (dollar quotes and
 comments are respected) and psql meta-commands such as \\set are skipped, so statements like

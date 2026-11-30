@@ -29,7 +29,10 @@ assist a participant inside a lab folder (`labs/*`), follow that lab's own instr
 - **One F2 and one workspace per participant**, never a shared capacity. Labs 02-04 share the
   workspace, so each lab names its own items and leaves the others alone.
 - **Paused by default.** Hooks leave capacities paused and PostgreSQL stopped after provisioning;
-  organizers activate them with `labautomation/organizer/Invoke-BootcampLifecycle.ps1`.
+  organizers activate them with the Azure CLI commands in `labautomation/README.md`.
+- **No operator configuration.** Importing the repository must be enough: hooks need no settings
+  file, and the console identity administers what they deploy, including the Lab 05 databases and
+  their data.
 - **Copy rules.** Never state an AI credit amount; say AI credits are provided. `lab-defaults.json`
   requests no `GHCPUsers` group: organizers arrange GitHub Copilot seats separately. Session times
   are ranges with the zone, for example `12:45–13:45 CET`.

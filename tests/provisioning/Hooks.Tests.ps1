@@ -31,14 +31,8 @@ BeforeAll {
             }
         }
     }
-    function Copy-Automation([hashtable]$Lab05) {
-        $folder = Join-Path $TestDrive ([guid]::NewGuid())
-        Copy-Item -Recurse $script:Automation $folder
-        @{ lab05 = $Lab05 } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $folder 'bootcamp-settings.json')
-        $folder
-    }
-    function Invoke-GlobalHook([string]$Folder, [string[]]$Participants = @($script:P1, $script:P2)) {
-        & (Join-Path $Folder 'global-event-deploy.ps1') -SubscriptionId $script:Sub -PreferredLocation @('swedencentral') `
+    function Invoke-GlobalHook([string[]]$Participants = @($script:P1, $script:P2)) {
+        & (Join-Path $script:Automation 'global-event-deploy.ps1') -SubscriptionId $script:Sub -PreferredLocation @('swedencentral') `
             -AllowedEntraUserIds $Participants
     }
     # Every Azure role the participant holds must sit in their own group: Reader on it, model access below it.
@@ -49,10 +43,6 @@ BeforeAll {
         @($roles | Where-Object { $_.Role -eq $script:OpenAiUser -and $_.Scope -like "$own/providers/Microsoft.CognitiveServices/accounts/*" }).Count | Should -Be 1
         $roles.Count | Should -Be 2
     }
-    $script:ValidLab05 = @{
-        enabled = $true; organizerGroupObjectId = '00000000-0000-0000-0000-0000000000bb'
-        organizerGroupDisplayName = 'Bootcamp Organizers'; clientIpRanges = @('*')
-    }
 }
 
 Describe 'Lab 00 provisioning hooks' {
@@ -62,6 +52,12 @@ BeforeEach {
     Mock Start-Sleep {}
     Mock Write-Host {}
     Mock Write-Warning {}
+    Mock Initialize-Lab05Data {
+        $global:FakeCloud.Lab05Data.Add(@{
+                Administrator = $Administrator; Participants = @($Participants); Outputs = $Outputs
+                PostgresState = @($global:FakeCloud.Postgres.Values)[0].State
+            })
+    }
 }
 
 Describe 'MicroHack console contract' {
@@ -276,25 +272,24 @@ Describe 'deploy-lab.ps1: one participant' {
 }
 
 Describe 'global-event-deploy.ps1: the shared Lab 05 environment' {
-    It 'fails before any Azure call when no organizer group is configured' {
-        $lab05 = @{} + $script:ValidLab05
-        $lab05.organizerGroupObjectId = ''
-        { Invoke-GlobalHook (Copy-Automation $lab05) } | Should -Throw '*needs an organizer group*'
-        $global:FakeCloud.Calls.Count | Should -Be 0
-    }
-
-    It 'deploys nothing when Lab 05 is disabled' {
-        $lab05 = @{} + $script:ValidLab05
-        $lab05.enabled = $false
-        Invoke-GlobalHook (Copy-Automation $lab05) | Should -BeNullOrEmpty
-        $global:FakeCloud.Calls.Count | Should -Be 0
-    }
-
-    It 'deploys once, leaves PostgreSQL stopped and gives participants read-only access to its group only' {
-        $output = Invoke-GlobalHook (Copy-Automation $script:ValidLab05)
+    It 'needs no configuration: the content pack as shipped deploys and prepares Lab 05' {
+        Get-ChildItem $script:Automation -Filter '*settings*.json' | Should -BeNullOrEmpty
+        $output = Invoke-GlobalHook
 
         $global:FakeCloud.Deployments[0].Kind | Should -Be 'RegionFallback'
         $global:FakeCloud.Deployments[0].Bound | Should -Not -Contain 'RgOwnerEntraObjectIds'
+        $parameters = $global:FakeCloud.Lab05Parameters
+        $parameters.adminObjectId | Should -Be $global:FakeSpObjectId
+        $parameters.adminPrincipalType | Should -Be 'ServicePrincipal'
+        $parameters.adminSqlSid | Should -Be '11111111-2222-3333-4444-555555555555'
+        @($parameters.participantObjectIds) | Should -Be @($script:P1, $script:P2)
+
+        $global:FakeCloud.Lab05Data.Count | Should -Be 1
+        $setup = $global:FakeCloud.Lab05Data[0]
+        $setup.PostgresState | Should -Be 'Ready'
+        $setup.Administrator.ObjectId | Should -Be $global:FakeSpObjectId
+        ($setup.Participants | ForEach-Object { "$($_.Id)=$($_.UserPrincipalName)" }) |
+            Should -Be @("$($script:P1)=user-000011@contoso.example", "$($script:P2)=user-000012@contoso.example")
         @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
         @($global:FakeCloud.Cosmos.Values)[0].FreeTier | Should -BeTrue
         foreach ($participant in $script:P1, $script:P2) {
@@ -303,15 +298,26 @@ Describe 'global-event-deploy.ps1: the shared Lab 05 environment' {
             $roles[0].Role | Should -Be $script:Reader
             $roles[0].Scope | Should -Match '/resourceGroups/rg-agentic-data-lab05-[0-9a-f]{12}$'
         }
-        (Get-Credential $output).name | Should -Be @('Lab 05 resource group', 'Lab 05 SQL server', 'Lab 05 SQL database',
+        $credentials = Get-Credential $output
+        $credentials.name | Should -Be @('Lab 05 resource group', 'Lab 05 SQL server', 'Lab 05 SQL database',
             'Lab 05 PostgreSQL host', 'Lab 05 PostgreSQL database', 'Lab 05 Cosmos DB endpoint', 'Lab 05 Cosmos DB database')
+        $credentials.value | Should -Not -Match '\.signature|password|secret'
+    }
+
+    It 'keeps every other lab deployable when the Lab 05 data setup fails' {
+        Mock Initialize-Lab05Data { throw 'PostgreSQL: cannot sign in' }
+        $output = Invoke-GlobalHook
+
+        Should -Invoke Write-Warning -ParameterFilter { $Message -match 'data setup did not finish: PostgreSQL: cannot sign in' }
+        @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
+        (Get-Credential $output).Count | Should -Be 7
     }
 
     It 'keeps each participant''s own group Reader and model access on a rerun' {
         New-FakePlatformLab $script:Sub 'rg-p1' $script:P1
         Invoke-ParticipantHook $script:P1 'rg-p1' | Out-Null
 
-        Invoke-GlobalHook (Copy-Automation $script:ValidLab05) | Out-Null
+        Invoke-GlobalHook | Out-Null
 
         $roles = @(Get-FakeParticipantRole $script:P1)
         $roles.Count | Should -Be 3
@@ -322,32 +328,32 @@ Describe 'global-event-deploy.ps1: the shared Lab 05 environment' {
     It 'stops a server that a failed first deployment left running and reports the failure' {
         $global:FakeCloud.FailAfterPostgres = $true
         $script:output = $null
-        { $script:output = Invoke-GlobalHook (Copy-Automation $script:ValidLab05) } | Should -Throw '*after creating PostgreSQL*'
+        { $script:output = Invoke-GlobalHook } | Should -Throw '*after creating PostgreSQL*'
         Get-Credential $script:output | Should -BeNullOrEmpty
         @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
     }
 
     It 'keeps PostgreSQL running on a rerun when the organizers started it' {
-        $folder = Copy-Automation $script:ValidLab05
-        Invoke-GlobalHook $folder | Out-Null
+        Invoke-GlobalHook | Out-Null
         $server = @($global:FakeCloud.Postgres.Values)[0]
         $server.State = 'Ready'
         $global:FakeCloud.Deployments.Clear()
 
-        Invoke-GlobalHook $folder | Out-Null
+        Invoke-GlobalHook | Out-Null
 
         $global:FakeCloud.Deployments[0].Kind | Should -Be 'InPlace'
         $server.State | Should -Be 'Ready'
     }
 
-    It 'starts a stopped server for the update and stops it again' {
-        $folder = Copy-Automation $script:ValidLab05
-        Invoke-GlobalHook $folder | Out-Null
+    It 'starts a stopped server for the update and the data setup, then stops it again' {
+        Invoke-GlobalHook | Out-Null
         $global:FakeCloud.StatesAtDeploy.Clear()
 
-        Invoke-GlobalHook $folder | Out-Null
+        Invoke-GlobalHook @($script:P1, $script:P2, '00000000-0000-0000-0000-000000000013') | Out-Null
 
         $global:FakeCloud.StatesAtDeploy | Should -Be @('Ready')
+        $global:FakeCloud.Lab05Data[1].PostgresState | Should -Be 'Ready'
+        $global:FakeCloud.Lab05Data[1].Participants.Count | Should -Be 3
         @($global:FakeCloud.Postgres.Values)[0].State | Should -Be 'Stopped'
     }
 }

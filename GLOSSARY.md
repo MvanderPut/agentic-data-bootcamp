@@ -37,13 +37,14 @@ _Avoid_: Lab environment (when implying a separate allocation per lab)
 The one Azure SQL database, PostgreSQL server and Cosmos DB account that every participant
 investigates read-only in Lab 05, deployed once per event by `global-event-deploy.ps1`.
 
-**Organizer group**:
-The Entra security group configured in `labautomation/bootcamp-settings.json` that administers the
-Lab 05 databases.
+**Console identity**:
+The service principal the MicroHack console runs the hooks as. It administers every participant's F2
+capacity and workspace and the Lab 05 databases, so nothing has to be configured before an event.
 
 **Activation**:
 Resuming participant F2 capacities and starting the Lab 05 PostgreSQL server for a session, done by
-organizers with `Invoke-BootcampLifecycle.ps1 -Action Activate`. Its counterpart is **Pause**.
+organizers with the Azure CLI commands in `labautomation/README.md` (or
+`Invoke-BootcampLifecycle.ps1 -Action Activate`). Its counterpart is **Pause**.
 
 **Pause after provisioning**:
 The rule that a hook leaves new or paused compute paused (or stopped) when it finishes, and leaves

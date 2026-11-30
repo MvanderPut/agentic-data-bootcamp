@@ -1,7 +1,6 @@
--- PostgreSQL facilitator step 2: least-privilege permissions for participants.
--- Run as the Entra admin against the "checkout" database:
---   python scripts/run_sql.py --engine pg --file postgresql/facilitator/02-grant-participants.sql
--- setup_lab.py then grants lab_participant to each participant login (or the participant group).
+-- Lab 05, PostgreSQL: least-privilege permissions for participants.
+-- global-event-deploy.ps1 runs it as the Entra admin against the "checkout" database on every run, then
+-- creates a login for every event participant and grants it lab_participant.
 -- Participants can read data, plans and statement statistics, and create hypothetical (hypopg)
 -- indexes in their own session. They cannot change schema or data.
 
@@ -17,7 +16,6 @@ GRANT USAGE ON SCHEMA payments TO lab_participant;
 GRANT SELECT ON ALL TABLES IN SCHEMA payments TO lab_participant;
 GRANT pg_read_all_stats TO lab_participant;
 
--- The facilitator can rehearse participant scripts with: run_sql.py --as-participant
 GRANT lab_participant TO CURRENT_USER;
 
 SELECT r.rolname AS role, m.rolname AS member

@@ -2,25 +2,27 @@
 
 Lab 00 is the bootcamp's provisioning entry. Its only purpose is to deploy, through the MicroHack
 console, everything participants need for the whole bootcamp, a few days before the first session,
-and to leave the paid compute paused until you activate it. It follows the
+and to leave the paid compute paused until you activate it. It needs no configuration: import the
+repository and deploy. It follows the
 [MicroHack lab automation contract](https://github.com/microsoft/MicroHack/blob/main/99-MicroHack-Template/labautomation/README.md).
 The console publishes neither this folder nor its files to participants or coaches.
 
 | File | Purpose |
 | --- | --- |
 | `lab-defaults.json` | Console settings: resource-group scope, 5 labs per subscription, licenses, regions, cost forecast, content preparation. |
-| `bootcamp-settings.json` | Operator configuration for Lab 05 (organizer group, client IP ranges). Fill it in before importing. |
-| `global-event-deploy.ps1` | Once per event: the shared Lab 05 database environment, left with PostgreSQL stopped. |
+| `global-event-deploy.ps1` | Once per event: the shared Lab 05 databases, their data and participant logins, left with PostgreSQL stopped. |
 | `shared-deploy-lab.ps1` | Once per subscription: registers resource providers and logs a Fabric quota pre-flight. Creates nothing. |
 | `deploy-lab.ps1` | Once per participant: F2 capacity, Fabric workspace, Lab 06 accounts, participant access, then pauses the capacity. |
 | `participant.bicep`, `modules/` | The participant's F2 capacity (`fabric-capacity.bicep`) and Lab 06 Cosmos DB and Foundry accounts (`lab06-cosmos-foundry.bicep`). |
 | `lab05-shared.bicep` | The shared Lab 05 Azure SQL Database, PostgreSQL flexible server and Cosmos DB account. |
+| `lab05-data-helpers.ps1`, `lab05/` | The Lab 05 data, monitoring and participant logins, and the SQL scripts that create them. |
 | `bootcamp-lab-helpers.ps1` | REST helpers the hooks and the lifecycle script dot-source: throttling, long-running operations, Fabric, RBAC and power actions. |
-| `organizer/Invoke-BootcampLifecycle.ps1` | Your activation tool: `Status`, `Activate` and `Pause` for the paid compute, run from your own machine. |
+| `organizer/Invoke-BootcampLifecycle.ps1` | Optional: the [on-the-day commands](#on-the-day-azure-cli) as one PowerShell script, plus an access audit. |
 
 The hooks use only PowerShell 7, Az.Accounts and Az.Resources, which the console runner provides.
-They need no Python, module installation or Azure CLI extension, never sign in and never switch
-subscriptions.
+They need no Python, `psql`, `sqlcmd`, module installation or Azure CLI extension, never sign in and
+never switch subscriptions. For the Lab 05 databases they use the SQL client that ships with
+PowerShell, a minimal PostgreSQL client built on .NET sockets, and the Cosmos DB REST API.
 
 ## What each lab needs
 
@@ -31,7 +33,7 @@ subscriptions.
 | 02 Agentic AI for analysts | The participant's F2 and Fabric workspace | `deploy-lab.ps1` |
 | 03 Zava lakehouse | The same F2 and workspace | `deploy-lab.ps1` |
 | 04 Placeholder | The same F2 and workspace only | `deploy-lab.ps1` |
-| 05 AI-assisted database engineering | The shared Lab 05 databases (read-only) | `global-event-deploy.ps1`, then your [Lab 05 preparation](#lab-05-preparation) |
+| 05 AI-assisted database engineering | The shared Lab 05 databases (read-only) | `global-event-deploy.ps1`: databases, data, monitoring and logins |
 | 06 Cosmos DB agentic AI | The participant's own Cosmos DB and Foundry accounts | `deploy-lab.ps1` |
 
 Each participant gets **one** F2 capacity and **one** empty Fabric workspace on it, never a shared
@@ -43,7 +45,7 @@ does not collide.
 ```mermaid
 flowchart TD
     C[Console: participant resource group<br/>platform grants Owner + subscription Reader] --> G
-    G["global-event-deploy.ps1 (once per event)<br/>Lab 05: SQL, PostgreSQL (stopped), Cosmos DB"] --> S
+    G["global-event-deploy.ps1 (once per event)<br/>Lab 05: SQL, PostgreSQL, Cosmos DB, data and logins<br/>PostgreSQL stopped"] --> S
     S["shared-deploy-lab.ps1 (once per subscription)<br/>providers + Fabric quota pre-flight"] --> D
     D["deploy-lab.ps1 (once per participant)"] --> F[F2 capacity, admin: platform identity only]
     D --> W[Fabric workspace: participant = Contributor]
@@ -98,15 +100,26 @@ above 5 and its parameter block is unchanged; a failure stops the whole deployme
   Azure Database for PostgreSQL flexible server (`Standard_D2ds_v5`, PostgreSQL 16, Query Store,
   `pg_stat_statements`, `hypopg`) with database `checkout`, and Cosmos DB for NoSQL (`orders` and
   `orders_tuned`, 400 RU/s each, free tier when no other account in the subscription uses it).
-- Microsoft Entra only, no passwords or keys. The organizer group from `bootcamp-settings.json` is the
-  SQL and PostgreSQL Entra administrator and a Cosmos DB data contributor.
+- Microsoft Entra only, no passwords or keys. The console's deploying identity, the service principal
+  the console runs as, is the SQL and PostgreSQL Entra administrator and a Cosmos DB data contributor,
+  so there is no organizer account or group to configure. The endpoints accept connections from any
+  IPv4 address, so the console runner and self-guided participants connect without IP lists; every
+  sign-in still needs a Microsoft Entra token.
 - Every participant: Reader on this resource group only, and Cosmos DB Built-in Data Reader.
+- Then, signed in as the deploying identity, what the lab's facilitator used to do before an event:
+  - Azure SQL Database: 300,000 orders, Database Hub performance monitoring, the read-only role
+    `lab_participant` and a database user for every participant, created from their object ID;
+  - PostgreSQL: 2,000,000 payments with `pg_stat_statements` and `hypopg`, the read-only role
+    `lab_participant` and a login for every participant (user name: their lab account);
+  - Cosmos DB: 100,000 orders in each container, loaded at 10,000 RU/s and set back to 400 RU/s.
+  Finished steps are skipped on a rerun, so a rerun only adds participants who joined later. If a data
+  step fails, the hook logs a warning naming the step and the deployment continues, so the other labs
+  still deploy: rerun the deployment to finish it.
 - PostgreSQL ends **stopped** unless you had started it before a rerun.
 - Dashboard entries for every participant: `Lab 05 resource group`, `Lab 05 SQL server`,
   `Lab 05 SQL database`, `Lab 05 PostgreSQL host`, `Lab 05 PostgreSQL database`,
-  `Lab 05 Cosmos DB endpoint` and `Lab 05 Cosmos DB database`.
-
-Set `lab05.enabled` to `false` to deploy no Lab 05 environment.
+  `Lab 05 Cosmos DB endpoint` and `Lab 05 Cosmos DB database`. They are host names; no administrator
+  credential exists.
 
 ### Per subscription (`shared-deploy-lab.ps1`)
 
@@ -121,10 +134,11 @@ problems as warnings: each participant hook re-checks and fails only its own lab
 | Participant | Own Fabric workspace | Contributor |
 | Participant | Own resource group | Azure **Reader** (read-only: lets `az login` find the subscription and shows the capacity state) |
 | Participant | Own Lab 06 accounts | Cosmos DB Built-in Data Contributor on database `cosmosbc`; Cognitive Services OpenAI User on the Foundry account |
-| Participant | Lab 05 resource group | Azure Reader; Cosmos DB Built-in Data Reader; SQL and PostgreSQL role `lab_participant` (read-only, granted by `setup_lab.py`) |
+| Participant | Lab 05 resource group | Azure Reader; Cosmos DB Built-in Data Reader; SQL and PostgreSQL role `lab_participant` (read-only) |
 | Console service principal | Event subscriptions | Owner (platform guarantee); sole capacity administrator and workspace Admin |
-| Organizer group | Lab 05 databases | SQL and PostgreSQL Entra administrator, Cosmos DB data contributor |
-| Organizers | Event subscriptions | Contributor (or the capacity suspend/resume and PostgreSQL start/stop actions) to run the lifecycle script |
+| Console service principal | Lab 05 databases | SQL and PostgreSQL Entra administrator, Cosmos DB data contributor |
+| Organizers | Event subscriptions | Contributor, to resume and pause the compute on the day |
+| Organizers (optional) | Lab 05 databases | Administrator access they give themselves for the facilitator steps ([Lab 05 on the day](#lab-05-on-the-day)) |
 
 Participants never receive Owner or Contributor in Azure and are never capacity administrators, so
 they cannot pause, resume, resize or reassign their capacity or change any other resource in the
@@ -142,27 +156,19 @@ would show every other participant's resources and is not granted.
 `Invoke-BootcampLifecycle.ps1 -Action Status` repeats the check without changing anything, for
 example after the console reruns or recreates scopes.
 
-## Operator configuration
+## Before importing
 
-Before importing the content pack:
+Nothing has to be configured for the deployment. Optionally:
 
-1. **Lab 05 organizers.** Create (or choose) an Entra security group of organizers and set its object
-   ID and display name in `bootcamp-settings.json` (`lab05.organizerGroupObjectId`,
-   `lab05.organizerGroupDisplayName`). PostgreSQL uses the display name as the role organizers sign in
-   with. Without it the global hook fails before any Azure call; set `lab05.enabled` to `false` to run
-   the bootcamp without Lab 05.
-2. **Lab 05 client networks.** `lab05.clientIpRanges` lists the IPv4 addresses or CIDR ranges that may
-   reach the Lab 05 databases. The default `"*"` accepts every public IPv4 address, which self-guided
-   participants working from anywhere need; Microsoft Entra sign-in and read-only roles still apply.
-   Replace it with your venue and organizer ranges if everyone works from known networks.
-3. **Session schedule.** Fill in the session table in the repository's root `Readme.md`: one row per
+1. **Session schedule.** Fill in the session table in the repository's root `Readme.md`: one row per
    lab with its date and a time range in CET (UTC+1), for example `12:45–13:45 CET`. The repository
-   ships without dates.
-4. **Regions and density.** `preferredLocation` is `swedencentral, northeurope, westeurope`: all three
-   offer F2 and Database Hub performance monitoring. `labsPerSubscription` is 5 (see quota below).
+   ships without dates, and the table reads "Announced by your organizers" until you add them.
+2. **Regions and density.** `preferredLocation` in `lab-defaults.json` is
+   `swedencentral, northeurope, westeurope`: all three offer F2 and Database Hub performance
+   monitoring. `labsPerSubscription` is 5 (see quota below).
 
-Commit the changes and import or re-import the content pack from the repository's `main` branch.
-Content imported from any repository other than `microsoft/MicroHack` is labelled `Testing`.
+Import or re-import the content pack from the repository's `main` branch. Content imported from any
+repository other than `microsoft/MicroHack` is labelled `Testing`.
 
 ## Schedule in the console
 
@@ -175,63 +181,98 @@ only what is deployed and its paused or active state.
 
 The console then runs `global-event-deploy.ps1`, `shared-deploy-lab.ps1` per subscription and
 `deploy-lab.ps1` per participant. When it finishes, every capacity is paused and PostgreSQL is
-stopped. Deploy no more than seven days before the Lab 05 session, or run `Pause` again: Azure starts
-a stopped PostgreSQL server automatically after seven days.
+stopped. Deploy no more than seven days before the Lab 05 session, or pause PostgreSQL again: Azure
+starts a stopped PostgreSQL server automatically after seven days. To add participants later, add them
+in the console and rerun the deployment: the hooks create only what is missing.
 
-## Lifecycle runbook
+## On the day: Azure CLI
 
-Run the lifecycle script from a clone of this repository with PowerShell 7.2 or later and Az.Accounts,
-signed in (`Connect-AzAccount`) as an organizer. Pass every event subscription; the script only
-touches resources the hooks tagged `bootcamp=agentic-data-bootcamp`, never creates, resizes or
-deletes anything, and skips resources already in the requested state.
+Resume the paid compute before a session and pause it afterwards with the Azure CLI (2.60 or later,
+no extensions), or ask GitHub Copilot to run these commands for you. Sign in with an account that has
+Contributor on the event subscriptions. The commands touch only resources the hooks tagged
+`bootcamp=agentic-data-bootcamp` and work in bash and zsh.
 
-```powershell
-$subs = '<event subscription 1>', '<event subscription 2>'
-./labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Status -SubscriptionId $subs
-./labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Activate -SubscriptionId $subs
-./labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Pause -SubscriptionId $subs
+```bash
+az login --tenant "<tenant-id>"
+SUBS=("<event-subscription-id-1>" "<event-subscription-id-2>")   # all event subscriptions
+ids() {   # bootcamp resources of one type, across the event subscriptions
+  for s in "${SUBS[@]}"; do
+    az resource list --subscription "$s" --resource-type "$1" \
+      --query "[?tags.bootcamp=='agentic-data-bootcamp'].id" -o tsv
+  done
+}
 ```
 
-Add `-Scope Fabric` or `-Scope Lab05` to act on one part, `-EventName '<event>'` when a subscription
-holds several events, and `-WhatIf` to preview.
+**Status**: every participant capacity and the Lab 05 PostgreSQL server.
 
-| When | What | Command |
-| --- | --- | --- |
-| A few days before the first session | Deploy from the console | Lab lifecycle wizard |
-| After the deployment | Check states and participant access | `-Action Status` |
-| After the deployment (once) | Load and grant the Lab 05 data | [Lab 05 preparation](#lab-05-preparation) |
-| 15–30 minutes before a session of Lab 02, 03 or 04 | Resume the participants' capacities | `-Action Activate -Scope Fabric` |
-| 60–90 minutes before the Lab 05 session | Start PostgreSQL, then the workload | `-Action Activate -Scope Lab05`, then `labs/05-db-ai-engineering/scripts/lab-power.ps1 -Action Start` |
-| After each session | Pause everything | `labs/05-db-ai-engineering/scripts/lab-power.ps1 -Action Stop` (Lab 05), then `-Action Pause` |
-| After the event | Clean up | [Cleanup](#cleanup-after-the-event) |
-
-Labs 01 and 06 need no activation. Labs are self-guided: participants can work through any lab at
-any time, but labs on a paused capacity or a stopped server only run while you keep them active.
-Tell participants which lab to focus on in each session.
-
-## Lab 05 preparation
-
-Do this once after the console deployment, from a clone of this repository on a machine with
-PowerShell 7, the Azure CLI, Python 3.11 or later and the Microsoft ODBC Driver 18 for SQL Server,
-signed in to the Azure CLI as a member of the organizer group:
-
-```powershell
-cd labs/05-db-ai-engineering
-python -m venv .venv; .venv/Scripts/python -m pip install -r workload/requirements.txt   # macOS/Linux: .venv/bin/python
-az login --tenant <tenant-id>
-./scripts/use-console-environment.ps1 -SubscriptionId <subscription of the Lab 05 resource group>
-pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Activate -Scope Lab05 -SubscriptionId <same subscription>
-.venv/Scripts/python scripts/setup_lab.py --participants-from-azure
-.venv/Scripts/python scripts/smoke_test.py
-pwsh ../../labautomation/organizer/Invoke-BootcampLifecycle.ps1 -Action Pause -Scope Lab05 -SubscriptionId <same subscription>
+```bash
+for id in $(ids Microsoft.Fabric/capacities); do
+  az resource show --ids "$id" --api-version 2023-11-01 --query "[name, properties.state]" -o tsv
+done
+for id in $(ids Microsoft.DBforPostgreSQL/flexibleServers); do
+  az postgres flexible-server show --ids "$id" --query "[name, state]" -o tsv
+done
 ```
 
-`use-console-environment.ps1` writes the organizer settings (`.env.lab`) from the deployed resources.
-`setup_lab.py --participants-from-azure` loads the data, enables Database Hub monitoring and grants
-read-only SQL and PostgreSQL access to every participant who holds the hook's Reader assignment on
-the Lab 05 resource group. Rerun it after adding participants. The lab's
-[facilitator guide](../labs/05-db-ai-engineering/docs/facilitator-guide.md) covers the event day, the
-workload and troubleshooting.
+**Activate**: resume paused capacities (Labs 02 to 04) and start PostgreSQL (Lab 05). Both take a few
+minutes; run the status commands until everything reads `Active` and `Ready`.
+
+```bash
+for id in $(ids Microsoft.Fabric/capacities); do
+  state=$(az resource show --ids "$id" --api-version 2023-11-01 --query properties.state -o tsv)
+  if [ "$state" = "Paused" ]; then
+    az rest --method post --url "https://management.azure.com$id/resume?api-version=2023-11-01" -o none && echo "resuming ${id##*/}"
+  fi
+done
+for id in $(ids Microsoft.DBforPostgreSQL/flexibleServers); do
+  az postgres flexible-server start --ids "$id" --no-wait && echo "starting ${id##*/}"
+done
+```
+
+**Pause** after the session: suspend active capacities and stop PostgreSQL.
+
+```bash
+for id in $(ids Microsoft.Fabric/capacities); do
+  state=$(az resource show --ids "$id" --api-version 2023-11-01 --query properties.state -o tsv)
+  if [ "$state" = "Active" ]; then
+    az rest --method post --url "https://management.azure.com$id/suspend?api-version=2023-11-01" -o none && echo "pausing ${id##*/}"
+  fi
+done
+for id in $(ids Microsoft.DBforPostgreSQL/flexibleServers); do
+  az postgres flexible-server stop --ids "$id" --no-wait && echo "stopping ${id##*/}"
+done
+```
+
+To act on Lab 05 only or on the capacities only, run just that loop. A server or capacity that is
+already in the requested state reports an error and is left as it is. If one subscription holds
+several events, add `&& tags.\"bootcamp-event\"=='<event name>'` inside the query's brackets.
+`organizer/Invoke-BootcampLifecycle.ps1 -Action Status|Activate|Pause` does the same in PowerShell
+(with Az.Accounts and `Connect-AzAccount`) and also reports participants who hold more than Reader.
+
+| When | What |
+| --- | --- |
+| A few days before the first session | Deploy from the console (lab lifecycle wizard), then check with **Status** |
+| 15–30 minutes before a session of Lab 02, 03 or 04 | **Activate** the capacities |
+| 60–90 minutes before the Lab 05 session | **Activate** PostgreSQL; optionally start the Lab 05 workload ([Lab 05 on the day](#lab-05-on-the-day)) |
+| After each session | **Pause** |
+| After the event | [Clean up](#cleanup-after-the-event) |
+
+Labs 01 and 06 need no activation, and Azure SQL Database and Cosmos DB need none either: SQL resumes
+on the first sign-in and pauses itself after an hour without connections. Labs are self-guided:
+participants can work through any lab at any time, but labs on a paused capacity or a stopped server
+only run while you keep them active. Tell participants which lab to focus on in each session.
+
+## Lab 05 on the day
+
+The console deployment already loaded the Lab 05 data and created every participant's logins, so
+starting PostgreSQL is all the lab needs. The lab's
+[facilitator guide](../labs/05-db-ai-engineering/docs/facilitator-guide.md) describes optional steps:
+a background workload that gives the monitoring charts fresh activity, a smoke test, and applying
+and resetting the PostgreSQL index live. They need database access, which you give yourself with the
+Azure CLI as Contributor (`labs/05-db-ai-engineering/scripts/use-console-environment.ps1 -GrantMeAccess`):
+you become an additional PostgreSQL administrator, a Cosmos DB data contributor and, for the day, the
+Azure SQL administrator. Azure SQL has a single administrator, so the next console deployment run sets
+it back to the console's identity; participants keep their access either way.
 
 ## Prerequisites
 
@@ -280,7 +321,10 @@ A Fabric administrator sets these in the admin portal's tenant settings. Changes
 The Lab 05 and Lab 06 resources request public network access and carry the tag
 `SecurityControl=Ignore`, which some managed MicroHack tenants honor to keep public endpoints open.
 Azure Policy that forces `publicNetworkAccess = Disabled` on Azure SQL, PostgreSQL or Cosmos DB blocks
-those labs; request an exemption or use other subscriptions. Data access stays Entra only.
+those labs; request an exemption or use other subscriptions. Data access stays Entra only. The Lab 05
+endpoints accept every IPv4 address, because the console runner and participants connect from
+addresses nobody knows in advance, and the runner must reach TCP 1433 (SQL), 5432 (PostgreSQL) and
+443 (Cosmos DB) to load the data.
 
 ## Cost and pausing
 
@@ -291,7 +335,7 @@ those labs; request an exemption or use other subscriptions. Data access stays E
 | Lab 06 Foundry deployments (per participant) | Tokens used | No idle charge |
 | Lab 05 PostgreSQL, Standard_D2ds_v5 | $5.09 per day | Storage and backups, about $0.15 per day. **Azure starts it again after 7 days stopped.** |
 | Lab 05 Azure SQL Database serverless | About $0.57 per vCore-hour actually used | Pauses itself after 60 minutes without connections; storage about $0.03 per day |
-| Lab 05 Cosmos DB, 2 × 400 RU/s | $0 with the free tier, otherwise $1.54 per day | Cannot pause |
+| Lab 05 Cosmos DB, 2 × 400 RU/s | $0 with the free tier, otherwise $1.54 per day | Cannot pause. Loading the data runs each container at 10,000 RU/s for a few minutes, billed as one hour: about $1.50 per load. |
 
 Retail list prices in USD (Azure retail prices API, November 2026). Pausing is not free: storage
 keeps billing, a stopped PostgreSQL server restarts after seven days, and Cosmos DB never pauses.
@@ -332,6 +376,9 @@ Invoke-Pester ./tests
 They run the hooks and the lifecycle script against an in-memory stand-in for the Azure Resource
 Manager and Fabric APIs (`tests/provisioning/FakeCloud.ps1`): the console contract, participant access,
 isolation between participants, pause after provisioning, rerun idempotence and lifecycle actions.
+The Lab 05 data steps sign in to real databases, so the tests replace them; the PostgreSQL client and
+`lab05/postgresql` scripts were run against a local PostgreSQL 17 server with TLS and token-length
+passwords.
 `az bicep build --file labautomation/participant.bicep` and `labautomation/lab05-shared.bicep` check the
 templates. For a live test, use the [`adminpwsh`](https://github.com/qxsch/adminpwsh) container as the
 MicroHack README describes, sign in yourself, set `$env:MHH_EVENTID`, and pass **another** test user's
@@ -341,6 +388,10 @@ object ID as the participant: the hook refuses a participant that is also the de
 
 - Nothing here has been deployed live. Run a pilot event: tenant settings, quota, licenses, model
   availability and the console's own RBAC behavior have not been proven together.
+- Lab 05's data steps have not run against Azure. They rely on the PostgreSQL service resolving the
+  console service principal's name (as Microsoft's template example does), on Microsoft Entra tokens
+  for Azure SQL, PostgreSQL and Cosmos DB being available to it, and on the runner reaching the
+  database ports. A failure shows as a warning in the deployment log and is retried by a rerun.
 - If the console re-grants participant roles after the hooks run, participants regain access until the
   next rerun. `-Action Status` reports any participant holding more than Reader.
 - Lab 05: Database Hub's SQL performance page documents subscription-level Reader, which is not granted
