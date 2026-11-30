@@ -513,14 +513,15 @@ function Grant-LabWorkspaceRole {
     param(
         [Parameter(Mandatory)][string]$WorkspaceId,
         [Parameter(Mandatory)][string]$PrincipalId,
-        [Parameter(Mandatory)][ValidateSet('Viewer', 'Contributor', 'Member')][string]$Role
+        [Parameter(Mandatory)][ValidateSet('Viewer', 'Contributor', 'Member')][string]$Role,
+        [ValidateSet('User', 'ServicePrincipal')][string]$PrincipalType = 'User'
     )
-    # Converges one user's role; check first so that a rerun never fails on an existing assignment.
+    # Converges one principal's role; check first so that a rerun never fails on an existing assignment.
     $existing = @(Get-LabRestCollection -Audience Fabric -Uri "/v1/workspaces/$WorkspaceId/roleAssignments" |
             Where-Object { [string](Get-LabValue (Get-LabValue $_ 'principal') 'id') -ieq $PrincipalId })
     if ($existing.Count -eq 0) {
         Invoke-LabRestRequest -Audience Fabric -Method POST -Uri "/v1/workspaces/$WorkspaceId/roleAssignments" `
-            -Body @{ principal = @{ id = $PrincipalId; type = 'User' }; role = $Role } | Out-Null
+            -Body @{ principal = @{ id = $PrincipalId; type = $PrincipalType }; role = $Role } | Out-Null
         return 'added'
     }
     $currentRole = [string](Get-LabValue $existing[0] 'role')
@@ -529,6 +530,21 @@ function Grant-LabWorkspaceRole {
     Invoke-LabRestRequest -Audience Fabric -Method PATCH -Uri "/v1/workspaces/$WorkspaceId/roleAssignments/$assignmentId" `
         -Body @{ role = $Role } | Out-Null
     return "changed from $currentRole"
+}
+
+function Sync-LabWorkspaceIdentity {
+    param([Parameter(Mandatory)][string]$WorkspaceId)
+    # Returns the service principal ID of the workspace identity, provisioning it on the first run. Only a
+    # workspace Admin can provision it; workspace Contributors can then use it in connections.
+    $identityOf = { param($Workspace) [string](Get-LabValue (Get-LabValue $Workspace 'workspaceIdentity') 'servicePrincipalId') }
+    $id = & $identityOf (Invoke-LabRestRequest -Audience Fabric -Uri "/v1/workspaces/$WorkspaceId").Body
+    if (-not $id) {
+        Write-LabLog "Provisioning the identity of workspace $WorkspaceId."
+        $id = [string](Get-LabValue (Invoke-LabRestRequest -Audience Fabric -Method POST -Uri "/v1/workspaces/$WorkspaceId/provisionIdentity").Body 'servicePrincipalId')
+        if (-not $id) { $id = & $identityOf (Invoke-LabRestRequest -Audience Fabric -Uri "/v1/workspaces/$WorkspaceId").Body }
+    }
+    if ($id -notmatch $LabGuidPattern) { throw "Workspace $WorkspaceId reports no workspace identity." }
+    return $id.ToLowerInvariant()
 }
 
 function New-LabDeterministicGuid {

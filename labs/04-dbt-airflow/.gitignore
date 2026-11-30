@@ -1,0 +1,8 @@
+.local/
+.env
+profiles.yml
+__pycache__/
+*.pyc
+node_modules/
+target/
+logs/

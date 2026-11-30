@@ -27,7 +27,7 @@ Create a simple chat GUI with a mock bot in folder chatapp. Give me back URL tha
 1. Paste prompt 07. Copilot connects the chat to `gpt-5.4-mini` and stores each conversation in the `chats` container (partition key `/sessionId`).
 
 ```text
-Connect the chat to the real LLM and keep the conversation history in Cosmos DB.
+Connect the chat to the real LLM at <FOUNDRY_ENDPOINT from 00d> and keep the conversation history in Cosmos DB at <COSMOS_ENDPOINT from 00d>, database "<COSMOS_DATABASE from 00d>".
 ```
 
 2. Ask a question and a follow-up, then reload the page and check that the history is in Cosmos DB.

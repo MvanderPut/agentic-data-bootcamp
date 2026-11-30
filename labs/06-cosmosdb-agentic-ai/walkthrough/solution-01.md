@@ -11,16 +11,18 @@ Please ensure that you verified the [general prerequisites](../Readme.md#prerequ
 ### **Task 1: Prepare VS Code**
 
 1. Create the folder `bootcamp-cosmosdb`, open it in VS Code and open Copilot chat.
-2. Add `.github/copilot-instructions.md` from this lab's folder and install the Live Server extension (`code --install-extension ritwickdey.LiveServer`). Unzip `download-Student.zip` and copy `labs/06-cosmosdb-agentic-ai/resources/products.sample.json` into your folder; you need it in challenge 3.
-3. Paste prompt 00d and fill in `CosmosAccountName`, `CosmosDatabase`, `FoundryEndpoint` and `ChatDeploymentName` from your dashboard:
+2. Download [resources/copilot-instructions.md](../resources/copilot-instructions.md) from this lab's folder and save it as `.github/copilot-instructions.md` in your workspace. Install the Live Server extension (`code --install-extension ritwickdey.LiveServer`). Unzip `download-Student.zip` and copy `labs/06-cosmosdb-agentic-ai/resources/products.sample.json` into your folder; you need it in challenge 3.
+3. Paste prompt 00d and fill in `CosmosEndpoint`, `CosmosDatabase`, `FoundryEndpoint` and `ChatDeploymentName` from your dashboard:
 
 ```text
 Fill in the values from your lab dashboard. They are used in all remaining steps:
-COSMOS_ACCOUNT_NAME = "<<CosmosAccountName, e.g. cosmosbc-akxrmfe6rcnty>>"
-COSMOS_DATABASE = "<<CosmosDatabase, e.g. cosmosbc>>"
-FOUNDRY_ENDPOINT = "<<FoundryEndpoint, e.g. https://cosmosbc-akxrmfe6rcnty.services.ai.azure.com>>"
-CHAT_DEPLOYMENT = "<<ChatDeploymentName, e.g. gpt-5.4-mini>>"
+COSMOS_ENDPOINT = "https://cosmosdb-<<hash during bootcamp>>-<<your number>>.documents.azure.com:443/"
+COSMOS_DATABASE = "cosmosbc"
+FOUNDRY_ENDPOINT = "https://foundry-<<hash during bootcamp>>-<<your number>>.services.ai.azure.com"
+CHAT_DEPLOYMENT = "gpt-5.4-mini"
 ```
+
+Use the full endpoint URLs, not account names. `FOUNDRY_ENDPOINT` is the base URL without a trailing slash or `/openai` suffix. Reuse these endpoints, `COSMOS_DATABASE` and `CHAT_DEPLOYMENT` in all remaining challenges.
 
 ### **Task 2: Discuss the constitution and sign in**
 
@@ -41,7 +43,7 @@ Ask me to sign in to the Azure CLI myself with my lab account (az login). Never 
 1. Paste prompt 03: Copilot lists `chats`, `products` and `test` in your database.
 
 ```text
-Check for connectivity to Cosmos DB account "<COSMOS_ACCOUNT_NAME from 00d>" (endpoint https://<COSMOS_ACCOUNT_NAME from 00d>.documents.azure.com:443/) and db name "<COSMOS_DATABASE from 00d>". List all containers in database.
+Check for connectivity to Cosmos DB endpoint <COSMOS_ENDPOINT from 00d> and db name "<COSMOS_DATABASE from 00d>". List all containers in database.
 ```
 
 2. Paste prompt 04: Copilot asks your chat deployment (`gpt-5.4-mini`) for the capital of France and prints the answer (Paris).

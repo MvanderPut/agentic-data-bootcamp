@@ -9,7 +9,8 @@
          administered only by the deploying identity, plus the Lab 06 Cosmos DB and Foundry accounts.
          First runs use the platform's region fallback; reruns update the populated group in place;
       2. creates or reuses the participant's event-unique Fabric workspace, assigns it to that capacity,
-         keeps its Spark runtime on 2.0 and grants the participant the Contributor workspace role;
+         keeps its Spark runtime on 2.0, grants the participant the Contributor workspace role and
+         provisions the workspace identity (Contributor) that Lab 04's optional Airflow step signs in with;
       3. replaces the platform's Azure grants (Owner on the group, Reader on the subscription) with Reader
          on this group only, and fails if any other Azure role remains;
       4. pauses the capacity again, unless it was already Active when the hook started (the organizers
@@ -125,6 +126,16 @@ if ($group) {
         -ReaderDescription $LabParticipantReaderDescription -OwnResourceGroupName $labResourceGroup
 }
 $existingResources = @(if ($group) { Get-LabResourceGroupResource -SubscriptionId $SubscriptionId -ResourceGroupName $labResourceGroup })
+# The Lab 06 account names end with the trailing number of a console resource group (rg-labuser-0010 gives
+# 0010), so organizers can tell participants apart. A rerun keeps the accounts the group already holds,
+# including ones created under an earlier naming scheme, so it never builds a second pair next to them.
+$participantNumber = if ($labResourceGroup -match '-(\d{1,8})$') { $Matches[1] } else { '' }
+$existingLab06 = @{}
+foreach ($type in 'Microsoft.DocumentDB/databaseAccounts', 'Microsoft.CognitiveServices/accounts') {
+    $names = @($existingResources | Where-Object { [string](Get-LabValue $_ 'type') -eq $type } | ForEach-Object { [string](Get-LabValue $_ 'name') })
+    if ($names.Count -gt 1) { throw "Resource group '$labResourceGroup' holds several $type resources ($($names -join ', ')); keep one before rerunning." }
+    $existingLab06[$type] = if ($names.Count -eq 1) { $names[0] } else { '' }
+}
 $capacityStateBefore = if ($group) { Get-LabCapacityState -SubscriptionId $SubscriptionId -ResourceGroupName $labResourceGroup -Name $capacityName } else { $null }
 # Only a capacity that was Active when the run started counts as activated by the organizers and stays
 # Active. Every other state, including an interrupted resume, ends paused.
@@ -133,10 +144,13 @@ Write-LabLog "Capacity state before this run: $(if ($capacityStateBefore) { $cap
 
 $template = Join-Path $PSScriptRoot 'participant.bicep'
 $templateParameters = @{
-    capacityName           = $capacityName
-    capacityAdministrators = @($principal.CapacityAdministrator)
-    participantObjectIds   = $participantIds
-    tags                   = $tags
+    capacityName                    = $capacityName
+    capacityAdministrators          = @($principal.CapacityAdministrator)
+    participantObjectIds            = $participantIds
+    tags                            = $tags
+    lab06ParticipantNumber          = $participantNumber
+    lab06ExistingCosmosAccountName  = $existingLab06['Microsoft.DocumentDB/databaseAccounts']
+    lab06ExistingFoundryAccountName = $existingLab06['Microsoft.CognitiveServices/accounts']
 }
 
 $failure = $null
@@ -242,6 +256,21 @@ try {
             Grant-LabWorkspaceRole -WorkspaceId $workspaceId -PrincipalId $participantId -Role $labWorkspaceRole
         }
         Write-LabLog "Workspace role $labWorkspaceRole for ${participantId}: $outcome."
+    }
+
+    # Lab 04's optional Airflow step runs the dbt job through a connection that signs in as the workspace
+    # identity. Only a workspace Admin can create that identity, so this hook does, with the Contributor role
+    # the Airflow job needs and no more. Lab 04's core steps do without it, so a failure only warns.
+    try {
+        $identityId = Invoke-LabNotFoundRetry { Sync-LabWorkspaceIdentity -WorkspaceId $workspaceId }
+        $outcome = Invoke-LabNotFoundRetry {
+            Grant-LabWorkspaceRole -WorkspaceId $workspaceId -PrincipalId $identityId -Role Contributor -PrincipalType ServicePrincipal
+        }
+        Write-LabLog "Workspace identity ${identityId}, role Contributor: $outcome."
+    }
+    catch {
+        Write-Warning ("The workspace identity for Lab 04's optional Airflow step is not ready: $($_.Exception.Message) " +
+            'Rerun the deployment to retry it.')
     }
 
     $regionLabel = [string](Get-LabValue $fabricCapacity 'region')

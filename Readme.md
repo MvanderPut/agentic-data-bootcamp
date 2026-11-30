@@ -37,7 +37,7 @@ Sessions run in CET (UTC+1).
 | 1 | Lab 01: Foundations | Announced by your organizers |
 | 2 | Lab 02: Agentic AI for analysts | Announced by your organizers |
 | 3 | Lab 03: Zava lakehouse | Announced by your organizers |
-| 4 | Lab 04: Placeholder | Announced by your organizers |
+| 4 | Lab 04: Sales pipeline with dbt and Airflow | Announced by your organizers |
 | 5 | Lab 05: AI-assisted database engineering | Announced by your organizers |
 | 6 | Lab 06: Cosmos DB agentic AI | Announced by your organizers |
 
@@ -47,7 +47,7 @@ Sessions run in CET (UTC+1).
 1. [Lab 01: Foundations](challenges/challenge-01.md)
 2. [Lab 02: Agentic AI for analysts](challenges/challenge-02.md)
 3. [Lab 03: Zava lakehouse](challenges/challenge-03.md)
-4. [Lab 04: Placeholder](challenges/challenge-04.md)
+4. [Lab 04: Sales pipeline with dbt and Airflow](challenges/challenge-04.md)
 5. [Lab 05: AI-assisted database engineering](challenges/challenge-05.md)
 6. [Lab 06: Cosmos DB agentic AI](challenges/challenge-06.md)
 
@@ -57,7 +57,7 @@ Sessions run in CET (UTC+1).
 * [Solution 01: Foundations](walkthrough/solution-01.md)
 * [Solution 02: Agentic AI for analysts](walkthrough/solution-02.md)
 * [Solution 03: Zava lakehouse](walkthrough/solution-03.md)
-* [Solution 04: Placeholder](walkthrough/solution-04.md)
+* [Solution 04: Sales pipeline with dbt and Airflow](walkthrough/solution-04.md)
 * [Solution 05: AI-assisted database engineering](walkthrough/solution-05.md)
 * [Solution 06: Cosmos DB agentic AI](walkthrough/solution-06.md)
 
@@ -74,6 +74,7 @@ The labs are adapted from these repositories; each lab folder keeps its source's
 * Lab 01: [WinterBootcampFoundations](https://github.com/Natethebuilder/WinterBootcampFoundations), Remco van Dam
 * Lab 02: [agentic-ai-analysts-consuming-data](https://github.com/Natethebuilder/agentic-ai-analysts-consuming-data), Zeeshan Ali
 * Lab 03: [lakehouse-fabric-winter-bootcamp-labs](https://github.com/Natethebuilder/lakehouse-fabric-winter-bootcamp-labs), Arash Nezami
+* Lab 04: [WinterBootampDBTAirflow](https://github.com/Natethebuilder/WinterBootampDBTAirflow) (originally [Remc0000/WinterBootampDBTAirflow](https://github.com/Remc0000/WinterBootampDBTAirflow)), Remco van Dam
 * Lab 05: [db-ai-engineering-bootcamp](https://github.com/Natethebuilder/db-ai-engineering-bootcamp), Ajinkya
 * Lab 06: [agentic-ai-bootcamp-cosmosdb](https://github.com/Natethebuilder/agentic-ai-bootcamp-cosmosdb), René Bremer
 * Bootcamp structure: [foundry-bootcamp](https://github.com/Natethebuilder/foundry-bootcamp), on the [MicroHack](https://github.com/microsoft/MicroHack) format

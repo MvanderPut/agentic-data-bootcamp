@@ -32,7 +32,7 @@ PowerShell, a minimal PostgreSQL client built on .NET sockets, and the Cosmos DB
 | 01 Foundations | The participant's own workstation and GitHub Copilot | Nothing (Copilot seats are arranged separately) |
 | 02 Agentic AI for analysts | The participant's F2 and Fabric workspace | `deploy-lab.ps1` |
 | 03 Zava lakehouse | The same F2 and workspace | `deploy-lab.ps1` |
-| 04 Placeholder | The same F2 and workspace only | `deploy-lab.ps1` |
+| 04 Sales pipeline with dbt and Airflow | The same F2 and workspace; the workspace identity for its optional Airflow step | `deploy-lab.ps1` |
 | 05 AI-assisted database engineering | The shared Lab 05 databases (read-only) | `global-event-deploy.ps1`: databases, data, monitoring and logins |
 | 06 Cosmos DB agentic AI | The participant's own Cosmos DB and Foundry accounts | `deploy-lab.ps1` |
 
@@ -49,6 +49,7 @@ flowchart TD
     S["shared-deploy-lab.ps1 (once per subscription)<br/>providers + Fabric quota pre-flight"] --> D
     D["deploy-lab.ps1 (once per participant)"] --> F[F2 capacity, admin: platform identity only]
     D --> W[Fabric workspace: participant = Contributor]
+    D --> I[Workspace identity = Contributor<br/>for Lab 04's Airflow connection]
     D --> L6[Lab 06: Cosmos DB serverless + Foundry]
     D --> R[Participant: Reader on own group only<br/>platform Owner and subscription Reader removed]
     D --> P[Capacity paused]
@@ -61,12 +62,24 @@ flowchart TD
    first preferred region that offers F2. Its only capacity administrator is the deploying identity,
    the console's service principal, by object ID.
 2. **Fabric workspace** `agentic-data-<lab user>-<hash>` on that capacity, Spark runtime 2.0, with the
-   participant as **Contributor**: enough to create and run lakehouses, notebooks, pipelines, semantic
-   models, reports and data agents, but not to change workspace access, settings or capacity. The
-   name hashes the event and participant, so a rerun reuses it and a later event never inherits it.
+   participant as **Contributor**: enough to create and run lakehouses, notebooks, pipelines, dbt and
+   Airflow jobs, semantic models, reports and data agents, but not to change workspace access,
+   settings or capacity. The name hashes the event and participant, so a rerun reuses it and a later
+   event never inherits it. The hook also provisions the **workspace identity**, which only a
+   workspace Admin can create, with the **Contributor** role: Lab 04's optional Airflow step runs
+   the dbt job through a connection that signs in as it. If that fails, the hook only warns, and a
+   rerun retries it. The workspace keeps its default starter pool: Lab 04's source used a custom
+   pool, which on an F2 gives no smaller compute and would slow every Spark session start in the
+   shared workspace by about three minutes.
 3. **Lab 06 accounts**: a serverless Cosmos DB account (vector search, keys disabled) with database
    `cosmosbc` and containers `chats`, `products` and `test`, and a Foundry (`AIServices`) account with
    `gpt-5.4-mini` and `text-embedding-3-small` (GlobalStandard, capacity 10 each, no auto-upgrade).
+   They are named `cosmosdb-<unique>-<number>` and `foundry-<unique>-<number>`, as in the Lab 06
+   source: `<unique>` is the same for every resource group of a subscription and `<number>` is the
+   trailing number of the resource group (`rg-labuser-0010` gives `0010`), so you can tell whose
+   account it is. Without a trailing number, `<unique>` also hashes the resource group name. A group
+   that already holds Lab 06 accounts keeps them under their names, including the earlier
+   `cosmosbc-<unique>` names, so a rerun never builds a second pair.
    The Lab 06 source used `gpt-4.1-mini`, which Microsoft lists as Deprecated: new customers can no
    longer deploy it. `gpt-5.4-mini` is GA with a listed retirement date of 2027-09-21
    ([schedule](https://learn.microsoft.com/azure/foundry/openai/concepts/model-retirement-schedule),
@@ -284,10 +297,10 @@ A Fabric administrator sets these in the admin portal's tenant settings. Changes
 
 | Setting | Enable for | Needed by |
 | --- | --- | --- |
-| **Service principals can call Fabric public APIs** | A security group that contains the console service principal | `deploy-lab.ps1`: capacities, workspaces, role assignments |
+| **Service principals can call Fabric public APIs** | The entire organization. A security group that contains the console service principal is enough for the hooks, but not for Lab 04's workspace identities. | `deploy-lab.ps1`: capacities, workspaces, role assignments. Lab 04 step 9: the Airflow job signs in as the workspace identity. |
 | **Service principals can create workspaces, connections, and deployment pipelines** | The same group | `deploy-lab.ps1`: `POST /v1/workspaces` |
 | **Create workspaces**, if your tenant restricts it | The same group | `deploy-lab.ps1` |
-| **Users can create Fabric items** | Lab users | Labs 02 and 03 |
+| **Users can create Fabric items** | Lab users | Labs 02, 03 and 04 (Lakehouse, notebook, dbt job, Airflow job) |
 | **Users can access data stored in OneLake with apps external to Fabric** | Lab users | Lab 03 uploads its CSV files through the OneLake APIs |
 | **Users can use Copilot and other features powered by Azure OpenAI** (plus cross-geo processing if the capacity region has no Azure OpenAI) | Lab users | Lab 02 data agent and Prep data for AI; Lab 03 optional Project Osmos |
 | **Semantic Model Execute Queries REST API**, **Users can use the Power BI Model Context Protocol server endpoints (preview)** | Lab users | Lab 02 validation and data questions; Lab 03 optional semantic model |
@@ -296,10 +309,10 @@ A Fabric administrator sets these in the admin portal's tenant settings. Changes
 ### Licenses and seats
 
 - `groups: ["M365-E5-Users"]` assigns Microsoft 365 E5, which includes Power BI Pro. Semantic models and
-  reports on a capacity smaller than F64 need Pro (Labs 02 and 03); the lakehouse, notebooks and
-  pipelines need only the free Fabric license. The console adds the license surcharge to its forecast.
+  reports on a capacity smaller than F64 need Pro (Labs 02 and 03, Lab 04 step 8); the lakehouse,
+  notebooks, pipelines and dbt and Airflow jobs need only the free Fabric license. The console adds the license surcharge to its forecast.
 - **GitHub Copilot seats are arranged separately.** `groups` deliberately has no `GHCPUsers` entry.
-  Labs 01, 02, 03, 05 and 06 use GitHub Copilot. Participants sign in to Copilot with the GitHub account
+  Every lab from 01 to 06 uses GitHub Copilot. Participants sign in to Copilot with the GitHub account
   that holds their seat and use the lab account for Azure and Fabric. AI credits are provided.
 - Microsoft 365 Copilot (optional step in Lab 02) is not part of E5 and is not provisioned.
 
@@ -343,8 +356,9 @@ keeps billing, a stopped PostgreSQL server restarts after seven days, and Cosmos
 
 `lab-defaults.json` forecasts the worst case, with everything running all day:
 
-- `estimatedDailyCostsUsd` = **9.62** per participant: the F2 ($9.12) plus a $0.50 allowance for
-  Lab 06 requests and tokens.
+- `estimatedDailyCostsUsd` = **11.12** per participant: the F2 ($9.12) plus $2.00 for Lab 06 requests
+  and tokens, the Lab 06 source lab's own estimate. That lab packs 20 participants per subscription;
+  `labsPerSubscription` stays 5 because of the F2 capacity quota.
 - `estimatedGlobalDeploymentDailyCostsUsd` = **7** for the event: PostgreSQL running ($5.09), Cosmos DB
   without the free tier ($1.54) and light SQL use. A value above 5 is also what makes the console run
   the global hook.
@@ -364,7 +378,8 @@ Days on which everything stays paused cost a small fraction of the forecast.
   (the description names each workspace's event and participant), gives themselves the Admin role and
   deletes each workspace, or the console service principal, which is Admin of every lab workspace,
   calls `DELETE https://api.fabric.microsoft.com/v1/workspaces/<workspace ID>`. Deleted workspaces stay
-  restorable for the tenant's retention period (seven days by default).
+  restorable for the tenant's retention period (seven days by default). Deleting a workspace also
+  deletes its workspace identity.
 
 ## Local testing
 
@@ -389,10 +404,9 @@ object ID as the participant: the hook refuses a participant that is also the de
 
 - Nothing here has been deployed live. Run a pilot event: tenant settings, quota, licenses, model
   availability and the console's own RBAC behavior have not been proven together.
-- Lab 05's data steps have not run against Azure. They rely on the PostgreSQL service resolving the
-  console service principal's name (as Microsoft's template example does), on Microsoft Entra tokens
-  for Azure SQL, PostgreSQL and Cosmos DB being available to it, and on the runner reaching the
-  database ports. A failure shows as a warning in the deployment log and is retried by a rerun.
+- Lab 05's data steps have not run against Azure. They rely on Microsoft Entra tokens for Azure SQL,
+  PostgreSQL and Cosmos DB being available to the console service principal, and on the runner reaching
+  the database ports. A failure shows as a warning in the deployment log and is retried by a rerun.
 - If the console re-grants participant roles after the hooks run, participants regain access until the
   next rerun. `-Action Status` reports any participant holding more than Reader.
 - Lab 05: Database Hub's SQL performance page documents subscription-level Reader, which is not granted
@@ -402,4 +416,12 @@ object ID as the participant: the hook refuses a participant that is also the de
   both steps are optional in the self-guided lab.
 - Lab 03: optional Challenge 5 (Project Osmos) needs a second workspace on its own capacity, which is
   not provisioned.
-- Lab 04 is a placeholder that uses only the participant's F2 and workspace.
+- Lab 04 has not run on an F2: its source was rehearsed on a trial capacity, through step 7. Microsoft
+  doesn't document which Spark pool a dbt job uses; it should be the workspace default, the starter
+  pool, which on an F2 is one Medium node.
+- Lab 04 step 9 (optional): Microsoft bills an Airflow starter pool at 10 CUs while it runs, five
+  times an F2, and recommends at least an F8 even for the smallest custom pool; F2 is documented as
+  neither supported nor unsupported. The workspace identity has Contributor, the documented minimum
+  for Airflow. The dbt-specific execute API documents Member, but the Airflow Fabric provider calls
+  the generic job scheduler. Granting Member would let participants act as Members through the
+  identity, so pilot step 9 before deciding.

@@ -13,7 +13,7 @@ Please ensure that you successfully completed [challenge 2](../challenges/challe
 1. Paste prompt 08. Copilot embeds every product in [products.sample.json](../resources/products.sample.json) with `text-embedding-3-small` and writes it to the `products` container.
 
 ```text
-Vectorize the product file in products.sample.json and add this to products container in Cosmos DB. Use embeddingsmodel "text-embedding-3-small" in Foundry endpoint <FOUNDRY_ENDPOINT from 00d>
+Vectorize the product file in products.sample.json and add this to products container in Cosmos DB at <COSMOS_ENDPOINT from 00d>, database "<COSMOS_DATABASE from 00d>". Use embeddingsmodel "text-embedding-3-small" in Foundry endpoint <FOUNDRY_ENDPOINT from 00d>
 ```
 
 💡 The container has a 1536-dimensional cosine vector index on `/embedding`, partition key `/category`. Copilot cannot create containers, so they were pre-created by the lab automation.

@@ -6,18 +6,30 @@
 
 Vectorize the product catalog into Cosmos DB and use it to answer questions with retrieval-augmented generation (RAG).
 
-## Actions
+## Prompts
 
-* Vectorize `products.sample.json` with `text-embedding-3-small` and store it in the `products` container (prompt 08).
-* Create `CosmosDBadmin.html` to inspect the containers, their configuration, chats and products (prompt 09).
-* Connect the chat to the vectorized products so you can ask questions about the catalog (prompt 10).
+Copy [products.sample.json](../resources/products.sample.json) into your bootcamp workspace. Paste these prompts from [prompt.txt](../resources/prompt.txt) one at a time, reusing `COSMOS_ENDPOINT`, `COSMOS_DATABASE` and `FOUNDRY_ENDPOINT` from 00d for the import, admin page and RAG.
+
+```text
+08. Vectorize the product file in products.sample.json and add this to products container in Cosmos DB at <COSMOS_ENDPOINT from 00d>, database "<COSMOS_DATABASE from 00d>". Use embeddingsmodel "text-embedding-3-small" in Foundry endpoint <FOUNDRY_ENDPOINT from 00d>
+```
+
+```text
+09. Create a CosmosDBadmin.html that gives me an overview of the chats and products containers and how they are configured
+```
+
+Verify the imported products and admin page before connecting RAG.
+
+```text
+10. Connect index.html GUI to vectorized Cosmos DB container such that I can ask questions
+```
 
 ## Success criteria
 
-* Every product in the `products` container has a 1536-dimensional `embedding`.
+* Each imported product has a 1536-dimensional `embedding` in `products`.
 * `CosmosDBadmin.html` shows the `chats` and `products` containers and their configuration.
-* Questions about the catalog are answered from retrieved products, and follow-up questions work.
-* Cosmos DB queries are bounded and service errors are shown clearly.
+* Catalog answers use retrieved products; follow-ups and chat history still work.
+* Browser checks pass, queries are bounded, errors are visible, and text and credentials remain safe.
 
 ## Learning resources
 

@@ -6,19 +6,30 @@
 
 Build a simple chat GUI, first with a mock bot and then connected to the real LLM, with the conversation history stored in Cosmos DB.
 
-## Actions
+## Prompts
 
-* Create the folder `chatapp` for all files (prompt 05).
-* Create a mock chat in plain HTML, CSS and JavaScript and open it with Live Server (prompt 06).
-* Connect the chat to `gpt-5.4-mini` and keep the history in the `chats` container (prompt 07).
+Paste these prompts from [prompt.txt](../resources/prompt.txt) one at a time. Test the mock chat before connecting live services.
+
+```text
+05. Create new folder chatapp where all files shall be deployed
+```
+
+```text
+06. Create a simple chat GUI with a mock bot in folder chatapp. Give me back URL that I can use in my browser.
+```
+
+Use Live Server only. If Copilot cannot start it, open `chatapp/index.html` with Live Server yourself and share the URL. Nothing is deployed to Azure.
+
+```text
+07. Connect the chat to the real LLM at <FOUNDRY_ENDPOINT from 00d> and keep the conversation history in Cosmos DB at <COSMOS_ENDPOINT from 00d>, database "<COSMOS_DATABASE from 00d>".
+```
 
 ## Success criteria
 
-* The chat works on a 400 px-wide screen and with the keyboard only.
-* The UI clearly shows whether it uses the mock or the live service.
-* Answers come from the real LLM and follow-up questions use the earlier conversation.
-* Chat history is visible in the `chats` container of your database.
-* Stopping a response does not create an empty assistant message.
+* Mock and live chat work in the browser, with clear mode and error messages.
+* Real answers and follow-ups work, and history is stored in `chats`.
+* Keyboard access and a 400 px-wide screen work; stopping keeps partial answers without empty assistant messages.
+* Text is rendered safely, credentials stay git-ignored, and Copilot summarizes changes and checks.
 
 ## Learning resources
 
