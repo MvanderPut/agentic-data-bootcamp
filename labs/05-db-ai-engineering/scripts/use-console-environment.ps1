@@ -84,7 +84,7 @@ if ($GrantMeAccess) {
     do {
         Start-Sleep -Seconds 10
         $admins = Invoke-AzJson rest --method get --url "https://management.azure.com$($pg.id)/administrators?api-version=2024-08-01"
-        $ready = @($admins.value | Where-Object { $_.name -eq $me.id }).Count -gt 0
+        $ready = @($admins.value | Where-Object { $_.properties.objectId -eq $me.id }).Count -gt 0
     } until ($ready -or (Get-Date) -gt $deadline)
     if (-not $ready) { throw 'The PostgreSQL administrator did not appear within 10 minutes; run the script again.' }
 
