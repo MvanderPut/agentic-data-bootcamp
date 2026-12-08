@@ -29,6 +29,27 @@ On macOS or Linux, install [PowerShell 7](https://learn.microsoft.com/powershell
 [Node.js 24 LTS](https://nodejs.org) and GitHub Copilot CLI (`npm install -g @github/copilot`) yourself,
 then start `copilot` in an empty working folder.
 
+## ☁️ Or use a GitHub Codespace
+
+Prefer not to install anything locally? A codespace of the bootcamp repository comes with Node.js 24,
+Python 3.13, PowerShell 7, GitHub Copilot CLI, the Azure CLI, the GitHub CLI and the Fabric CLI
+preinstalled, and the same codespace works for every other lab.
+
+1. On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select
+   **Code** > **Codespaces** > **Create codespace on main**, signed in to GitHub with the account that
+   holds your Copilot seat, and wait until the setup finishes.
+2. Select **File** > **Open Folder…**, enter `/workspaces/agentic-data-bootcamp/labs/01-foundations/`
+   and select **OK**.
+3. Open a terminal (**Terminal** > **New Terminal**) and sign in to Azure with the lab account:
+
+   ```bash
+   az login --use-device-code
+   ```
+
+   Open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with
+   the lab account from your dashboard.
+4. Start `copilot` in the terminal and continue below. If Copilot is already signed in, you can skip `/login`.
+
 ## Open copilot
 Login to copilot:
 ```copilot

@@ -414,8 +414,9 @@ object ID as the participant: the hook refuses a participant that is also the de
 - Lab 02: the presenter's Rayfin app demo needs Fabric App items (preview) and an F8 or larger demo
   capacity, and publishing the data agent needs Microsoft 365 Copilot licenses. Neither is provisioned;
   both steps are optional in the self-guided lab.
-- Lab 03: optional Challenge 5 (Project Osmos) needs a second workspace on its own capacity, which is
-  not provisioned.
+- Lab 03: optional Challenge 06 (Project Osmos) builds `osmos_*` items in the participant's own
+  workspace. It often runs more than an hour on an F2, and pausing the capacity during a run stops it.
+  Participants can't read their capacity's size, so they confirm their F2 to Copilot.
 - Lab 04 has not run on an F2: its source was rehearsed on a trial capacity, through step 7. Microsoft
   doesn't document which Spark pool a dbt job uses; it should be the workspace default, the starter
   pool, which on an F2 is one Medium node.

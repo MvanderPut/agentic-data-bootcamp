@@ -18,6 +18,34 @@ cover native **dbt**, the **Lakehouse adapter**, and **Airflow**? If a capabilit
 is missing, should you create your own skill or use **Microsoft Learn MCP**?
 Explain your choice before executing anything.
 
+## Work in a GitHub Codespace (recommended)
+
+A codespace of the bootcamp repository has GitHub Copilot CLI, the Azure CLI
+and the Fabric CLI preinstalled:
+
+1. On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp),
+   select **Code** > **Codespaces** > **Create codespace on main** and wait
+   until the setup finishes.
+2. Select **File** > **Open Folder…**, enter
+   `/workspaces/agentic-data-bootcamp/labs/04-dbt-airflow/` and select **OK**.
+3. Open a terminal (**Terminal** > **New Terminal**) and sign in with the lab
+   account from your dashboard:
+
+   ```bash
+   az login --use-device-code
+   fab auth login --azure-cli
+   ```
+
+   Open https://microsoft.com/devicelogin in a private browser window, enter
+   the code and sign in with the lab account; `fab auth login --azure-cli`
+   reuses that sign-in.
+4. Register this lab's skills and start Copilot in the same terminal:
+   `copilot skill add ./skills`, then `copilot` (see [skills/README.md](skills/README.md)).
+
+To import a file from this folder into Fabric, right-click it in the
+**Explorer** and select **Download…**. Without a codespace, work from the lab
+folder in the extracted Student ZIP.
+
 ## Participant lab steps
 
 **Starting point:** you have an existing Fabric capacity and workspace.
@@ -203,7 +231,9 @@ This DAG runs dbt only; it does not refresh the optional semantic model.
 ## Downloads and uploads
 
 Every file this lab needs is in this lab folder: `labs/04-dbt-airflow` in the
-bootcamp's Student ZIP. Working from GitHub instead? Use the download links
+bootcamp's Student ZIP and in your codespace (right-click a file in the
+**Explorer** and select **Download…** to save it for an upload). Working from
+GitHub instead? Use the download links
 below rather than saving the HTML preview.
 If the notebook opens as JSON in your browser, use **Save as** and keep the
 filename **`load_sales_lakehouse.ipynb`** (not `.txt` or `.html`). Alternatively,

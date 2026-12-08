@@ -28,8 +28,8 @@ $azTenant = (az account show --query tenantId -o tsv 2>$null)
 $fabStatus = ((fab auth status 2>&1) -join "`n")
 $fabTenant = if ($fabStatus -match 'Tenant ID: ([0-9a-f-]+)') { $Matches[1] } else { "" }
 $fabUser = if ($fabStatus -match 'Account: (\S+)') { $Matches[1] } else { "" }
-if ($azTenant) { Ok "az signed in (tenant $azTenant)" } else { Bad "az not signed in" "az login --tenant <lab tenant>" }
-if ($fabStatus -match "Logged In: True") { Ok "fab signed in as $fabUser" } else { Bad "fab not signed in" "fab auth login" }
+if ($azTenant) { Ok "az signed in (tenant $azTenant)" } else { Bad "az not signed in" "az login --use-device-code" }
+if ($fabStatus -match "Logged In: True") { Ok "fab signed in as $fabUser" } else { Bad "fab not signed in" "fab auth login --azure-cli   (after az login)" }
 if ($azTenant -and $fabTenant -and ($azTenant -ne $fabTenant)) { Bad "az and fab use different tenants" "sign both in to the lab tenant: az login --tenant $fabTenant" }
 
 Write-Host "Copilot skills (installed by .github/copilot/settings.json for this folder only)"

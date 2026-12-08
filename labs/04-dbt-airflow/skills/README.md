@@ -13,7 +13,9 @@ and [refresh/validation policy](dbt-authoring-cli/references/refresh-and-validat
 
 ## Use with GitHub Copilot CLI
 
-Extract the bootcamp's Student ZIP (or clone the bootcamp repository). After
+Open a GitHub Codespace of the bootcamp repository (see the
+[lab page](../README.md#work-in-a-github-codespace-recommended)), extract the
+bootcamp's Student ZIP or clone the bootcamp repository. After
 reviewing the files, run this from this lab's folder, `labs/04-dbt-airflow`, in
 a terminal:
 

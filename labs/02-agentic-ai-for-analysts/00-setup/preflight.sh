@@ -26,8 +26,8 @@ az_tenant=$(az account show --query tenantId -o tsv 2>/dev/null || true)
 fab_status=$(fab auth status 2>&1 || true)
 fab_tenant=$(grep -oE 'Tenant ID: [0-9a-f-]+' <<<"$fab_status" | awk '{print $3}')
 fab_user=$(grep -oE 'Account: .+' <<<"$fab_status" | cut -d' ' -f2)
-if [ -n "$az_tenant" ]; then ok "az signed in (tenant $az_tenant)"; else bad "az not signed in" "az login --tenant <lab tenant>"; fi
-if grep -q "Logged In: True" <<<"$fab_status"; then ok "fab signed in as $fab_user"; else bad "fab not signed in" "fab auth login"; fi
+if [ -n "$az_tenant" ]; then ok "az signed in (tenant $az_tenant)"; else bad "az not signed in" "az login --use-device-code"; fi
+if grep -q "Logged In: True" <<<"$fab_status"; then ok "fab signed in as $fab_user"; else bad "fab not signed in" "fab auth login --azure-cli   (after az login)"; fi
 if [ -n "$az_tenant" ] && [ -n "$fab_tenant" ] && [ "$az_tenant" != "$fab_tenant" ]; then
   bad "az and fab use different tenants" "sign both in to the lab tenant: az login --tenant $fab_tenant"
 fi

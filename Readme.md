@@ -16,10 +16,19 @@ Microsoft 365 E5 licence for your lab account, and a GitHub Copilot seat with AI
 - **Your lab dashboard** shows your lab account and every value the labs ask for, such as
   **Fabric workspace** or **Lab 05 PostgreSQL host**. Sign in to Azure, Fabric and the databases
   with that lab account, and to GitHub Copilot with the GitHub account that holds your Copilot seat.
-- **Get the lab files** from the Student ZIP linked on the first lab page, or clone
-  [this repository](https://github.com/Natethebuilder/agentic-data-bootcamp). Every lab lives in its
-  own folder under `labs/`: open your terminal, Copilot or VS Code **in that lab's folder**, so the
-  lab's own Copilot instructions apply.
+- **Work in a GitHub Codespace (recommended).** On
+  [this repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select **Code** >
+  **Codespaces** > **Create codespace on main**. The codespace has every lab's tools preinstalled:
+  GitHub Copilot CLI, the Azure, Fabric and GitHub CLIs, Python, Node.js, PowerShell and the VS Code
+  extensions the labs use. It runs on your own GitHub account's Codespaces usage, which includes a free
+  monthly quota. Alternatively, use the Student ZIP linked on the first lab page or clone this repository.
+- **Open the folder of your session's lab.** Every lab lives in its own folder under `labs/`: open your
+  terminal, Copilot or VS Code **in that lab's folder**, so the lab's own Copilot instructions apply. In a
+  codespace, select **File** > **Open Folder…** and enter, for example,
+  `/workspaces/agentic-data-bootcamp/labs/05-db-ai-engineering/`.
+- **Sign in with a device code.** In that folder's terminal, run `az login --use-device-code`, open
+  https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with your
+  lab account. Each lab page shows when, and which other sign-ins it needs.
 - **Compute runs during sessions.** To save cost, your F2 capacity is paused and the Lab 05
   PostgreSQL server is stopped outside the sessions; your organizers activate them. Labs 01 and 06
   work at any time.
@@ -73,8 +82,8 @@ The labs are adapted from these repositories; each lab folder keeps its source's
 
 * Lab 01: [WinterBootcampFoundations](https://github.com/Natethebuilder/WinterBootcampFoundations), Remco van Dam
 * Lab 02: [agentic-ai-analysts-consuming-data](https://github.com/Natethebuilder/agentic-ai-analysts-consuming-data), Zeeshan Ali
-* Lab 03: [lakehouse-fabric-winter-bootcamp-labs](https://github.com/Natethebuilder/lakehouse-fabric-winter-bootcamp-labs), Arash Nezami
+* Lab 03: [fabric-winter-bootcamp-labs](https://github.com/anezami/fabric-winter-bootcamp-labs), Arash Nezami
 * Lab 04: [WinterBootampDBTAirflow](https://github.com/Natethebuilder/WinterBootampDBTAirflow) (originally [Remc0000/WinterBootampDBTAirflow](https://github.com/Remc0000/WinterBootampDBTAirflow)), Remco van Dam
 * Lab 05: [db-ai-engineering-bootcamp](https://github.com/Natethebuilder/db-ai-engineering-bootcamp), Ajinkya
-* Lab 06: [agentic-ai-bootcamp-cosmosdb](https://github.com/Natethebuilder/agentic-ai-bootcamp-cosmosdb), René Bremer
+* Lab 06: [agentic-ai-bootcamp-cosmosdb](https://github.com/rebremer/agentic-ai-bootcamp-cosmosdb), René Bremer
 * Bootcamp structure: [foundry-bootcamp](https://github.com/Natethebuilder/foundry-bootcamp), on the [MicroHack](https://github.com/microsoft/MicroHack) format

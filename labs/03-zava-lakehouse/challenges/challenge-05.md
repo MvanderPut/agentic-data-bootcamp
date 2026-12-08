@@ -1,130 +1,48 @@
-# Challenge 5 - Lab 5: Project Osmos
+# Challenge 05: Optional: Materialized lake views
 
-[Previous Challenge](challenge-04.md) - **[Home](../Readme.md)** - [Next Challenge](challenge-06.md)
+**[Home](../Readme.md)** - [Previous Challenge](challenge-04.md) - [Next Challenge](challenge-06.md)
 
-**Optional, after the session; untimed.**
+> ⏱️ When time allows, while your capacity is active · **Story so far:** Chloe is now in Amsterdam, but her October order still belongs to Utrecht. Your core lakehouse already answers both questions.
 
 ## Goal
 
-Ask Project Osmos to build the same lakehouse as one end-to-end task, then
-compare its actual outputs against the same fixed contracts.
+Add two materialized lake views (MLVs): stored query results you can refresh from the source tables. One summarizes daily sales; the other lists current customers. Built-in quality rules stop a refresh if the results break the rules.
 
-## Actions
+**You need:** Challenge 04 completed and the schema-enabled `lh_bootcamp` you already created. No other optional challenge is required.
 
-### 1. Prepare a fresh target
+## Prompt
 
-This lab starts from the [Lab 1 setup checkpoint](../labs/bootcamp/setup.md#4-wire-the-serial-pipeline):
-staged CSVs and empty notebook implementations, with no built tables.
-Do not overwrite your completed live build. A separate replay needs a fresh
-empty workspace with its own dedicated active capacity. The bootcamp provisions
-only the workspace on your dashboard, so run this lab in your own tenant after
-the bootcamp, or skip it.
-Confirm the new target, then run only the
-[Lab 1 setup prompt](challenge-01.md); skip the Bronze prompt.
-Do not reset resources, create workspaces or change capacity yourself.
-
-Confirm identity, assigned workspace, isolated schema-enabled `lh_bootcamp`,
-active F2 capacity, five staged initial CSVs, four bound shells and their
-serial pipeline. Do not overlap an Osmos task with other notebook/pipeline writers.
-
-Use the public `project-osmos` skill from
-[Skills for Fabric](https://github.com/microsoft/skills-for-fabric).
-Verify it is installed, enabled and usable in your client. See
-[Project Osmos setup](https://github.com/microsoft/project-osmos) for
-prerequisites. Never send credentials in a prompt.
-
-### 2. Submit a bounded task
-
-Submit one task. It follows the
-[recommended outcome pattern](https://learn.microsoft.com/en-us/fabric/data-engineering/data-engineering-agent-best-practices):
-goal, sources, transformations, outputs, validation and constraints.
+### Build the lake views (10)
 
 ```text
-Use project-osmos.
-Goal: build the isolated Zava sales lakehouse in my confirmed assigned
-workspace and fresh lh_bootcamp, following specs/bootcamp-lakehouse.spec.md.
-Read the CSVs in Files/bootcamp/initial/ and, after the first build, land and
-read data/bootcamp/changes/customer_changes.csv in Files/bootcamp/changes/.
-Apply raw Bronze with CDF; typed Silver with SCD2 customer history fed by
-Bronze CDF; a documented Gold star maintained from Silver CDF and current
-Silver rows.
-Create or update the Bronze, Silver, Gold and lab_ops tables, and
-gold.sales_daily and gold.customer_current as Fabric materialized lake views
-over Silver. Use the four setup notebooks (Bronze, Silver, Gold, MLV), each
-writing only its own layer, as native Spark SQL (%%sql cells with -- Stage:
-comments; PySpark only where SQL cannot), with fixed validation in each.
-Keep the fixed validator, baseline and check cells unchanged.
-Write pattern: create each Bronze table once; merge Silver and Gold on stable
-keys and retain expired customer versions; replace the two views; keep
-schemas locked and stop on a schema mismatch.
-Reruns: with no new input Bronze, Silver and Gold commit nothing; MLV
-definitions are replaced. Advance CDF watermarks only after target writes;
-run the pipeline once after landing the change file.
-Validate source counts, SCD2 state, dimension keys, fact grain and revenue,
-watermarks, replay, and MLV totals and lineage, using only each stage's fixed
-checks, even among unused definitions. Report row counts per table and
-inserted, updated, deleted and unchanged counts per MERGE where Spark returns
-them; rejected: none.
-Preserve the OneLake CSVs and the setup pipeline wiring. Write only to
-lh_bootcamp schemas bronze, silver, gold and lab_ops. Touch no other
-workspace, capacity or permission. Add no data-quality quarantine. Do not rely
-on shared session state or promise session reuse.
-Confirm the plan and exact write set before execution; stop on a CDF
-retention gap or unsupported MLV feature.
-Keep the spec's decision moments: ask for the customer-key choice, stop for
-each layer's code approval, and wait for my go before landing the change file
-and running the pipeline. Continue within this same task after each approval.
+10. Build the optional notebook nb_bootcamp_mlv with two materialized lake views on the current Silver data: daily sales per date, store and channel, and the current version of every customer. Add quality rules that stop the refresh when data looks wrong. Leave my three-step pipeline unchanged. Show me only the plan, not the code. Don't run it.
 ```
 
-One task does not mean unrestricted execution. Review the plan, choose the
-key and approve each layer separately. The initial four checks must pass
-before the change-file `go`. If the connected executor cannot pause at those
-boundaries, stop and report that limitation rather than waive approval.
-Keep the task ID for follow-up; inspect its status rather than submitting
-duplicates.
+Reply `approve`, `change: <what>` or `stop`. Copilot saves the notebook and gives you its link.
 
-**Capacity and cost.** Osmos consumes LLM tokens as well as Spark compute, so
-start with this one bounded task in one workspace and run it alone. Measure
-both: the Microsoft Fabric Capacity Metrics app for Spark and the Project
-Osmos consumption page for the agent. A separate workspace on a shared
-capacity gives no compute isolation, while a separately assigned capacity
-does; that is why each participant has a dedicated F2. If a capacity is
-shared, check on-demand (autoscale) billing for Spark with its administrator. Its
-capacity-unit limit bounds Spark compute, not LLM tokens.
+After Challenge 04 passes and no job is running, open `nb_bootcamp_mlv`. In the **Run** tab's session dropdown, pick your existing high concurrency session if it is still available; otherwise select **New high concurrency session**. Select **Run all** and check the output under the last cell.
 
-### 3. Check the result
+In `lh_bootcamp`, select **Manage materialized lake views** to see the lineage back to Silver.
 
-Use the unchanged fixed check cell in each stage notebook, as in Labs 1-4.
-Before the change file lands each stage prints its initial-load PASS; after
-the pipeline run it prints
-`PASS: bootcamp <stage> contract, after the customer change batch (fixed read-only checks)`.
-Only Bronze, Silver and Gold additionally report either
-`PASS: bootcamp <stage> was built or brought to contract by this run` or
-`PASS: bootcamp <stage> was already current and the rerun changed nothing`.
-MLV reports its contract PASS and row counts, not unchanged Delta versions.
-
-Inspect real bounded reads, version ranges, watermark ordering, MLV DDL and
-Fabric lineage. Do not infer the method from matching counts, or incremental
-MLV refresh from a successful create.
+> 💡 **Keep them fresh:** the core pipeline does not refresh these optional views. After later source changes, refresh them before querying them. For recurring refresh, use **Lakehouse → Materialized lake views → Manage → Schedules**.
 
 ## Success criteria
 
-Definition of done:
+- The last cell shows the post-change result, because the November file has already been processed:
 
-- The task actually completes and every fixed stage check passes, before and
-  after the change batch.
-- History, facts, keys and all ten watermarks meet the same contract as
-  Labs 1-4; reruns without new input preserve them.
-- Osmos' reported row counts match the `rows validated` lines of the fixed
-  checks.
-- Both real MLVs pass: `gold.sales_daily` has seven reconciled groups and six
-  FAIL constraints, `gold.customer_current` six current customers, and
-  lineage is inspected.
-- Keep generated notebooks, task ID, output and an explanation of how
-  Osmos approached the specification. Label unsupported/incomplete work.
+```text
+gold.sales_daily: materialized lake view definition confirmed
+gold.customer_current: materialized lake view definition confirmed
+PASS: bootcamp mlv contract, after the customer change batch (fixed read-only checks)
+bootcamp mlv rows validated: gold.customer_current=6, gold.sales_daily=7, silver.customer_history=8, silver.order_lines=9, silver.orders=7
+```
 
-Stop sessions started for this exercise. The
-[semantic-model lab](challenge-06.md) is a separate optional
-task, not part of this Osmos request.
+- Daily sales have seven groups and total 516.73; the current-customer view has six rows, including Chloe as Amsterdam, Premium.
+- `pl_bootcamp_build` still has only Bronze, Silver and Gold. Your core tables and their history are unchanged.
 
-[Back to the lab overview](../Readme.md).
+## Learning resources
+
+- [Materialized lake views overview](https://learn.microsoft.com/en-us/fabric/data-engineering/materialized-lake-views/overview-materialized-lake-view)
+- [Data quality in materialized lake views](https://learn.microsoft.com/en-us/fabric/data-engineering/materialized-lake-views/data-quality)
+
+Stuck? See [If something goes wrong](../Readme.md#if-something-goes-wrong).

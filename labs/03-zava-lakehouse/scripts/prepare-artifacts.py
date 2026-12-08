@@ -6,6 +6,7 @@ the generated layer code and a fixed check that validates the layer and proves
 a rerun changes nothing. The materialized-lake-view notebook has no baseline
 cell because its views are rebuilt declaratively. Generated cells are native
 Spark SQL (%%sql); only the fixed validator, baseline and check cells are PySpark.
+Pipelines run Bronze, Silver and Gold; MLV is a separate optional notebook.
 """
 
 import argparse
@@ -16,7 +17,8 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 HERE = Path(__file__).resolve().parent
-STAGES = ("bronze", "silver", "gold", "mlv")
+PIPELINE_STAGES = ("bronze", "silver", "gold")
+STAGES = (*PIPELINE_STAGES, "mlv")
 NAMES = {stage: f"nb_bootcamp_{stage}" for stage in STAGES}
 DESCRIPTIONS = {
     "bronze": ("Bronze layer",
@@ -156,17 +158,20 @@ def notebook(stage, workspace_id, lakehouse_id):
 
 
 def pipeline(workspace_id, notebook_ids):
-    """Build the serial pl_bootcamp_build definition: bronze, silver, gold, then mlv."""
-    if set(notebook_ids) != set(STAGES):
-        raise ValueError(f"Notebook mapping must have exactly {STAGES}")
-    if len({guid(value) for value in notebook_ids.values()}) != len(STAGES):
+    """Build the serial pl_bootcamp_build definition: bronze, silver, then gold."""
+    if set(notebook_ids) != set(PIPELINE_STAGES):
+        raise ValueError(
+            f"Pipeline notebook mapping must have exactly {PIPELINE_STAGES}; "
+            "MLV is a separate optional notebook"
+        )
+    if len({guid(value) for value in notebook_ids.values()}) != len(PIPELINE_STAGES):
         raise ValueError("Each stage must reference a different notebook")
     activities = []
-    for index, stage in enumerate(STAGES):
+    for index, stage in enumerate(PIPELINE_STAGES):
         activities.append({
             "name": stage, "type": "TridentNotebook",
             "dependsOn": [] if index == 0 else [{
-                "activity": STAGES[index - 1], "dependencyConditions": ["Succeeded"],
+                "activity": PIPELINE_STAGES[index - 1], "dependencyConditions": ["Succeeded"],
             }],
             "policy": {"timeout": "0.00:15:00", "retry": 0, "retryIntervalInSeconds": 30,
                        "secureInput": False, "secureOutput": False},
@@ -191,8 +196,13 @@ def main():
     parser.add_argument("--workspace-id", required=True, type=guid)
     parser.add_argument("--lakehouse-id", type=guid)
     parser.add_argument("--notebook-ids", type=Path, help="Local JSON mapping stage names to discovered item IDs")
+    parser.add_argument("--stage", choices=STAGES, help="Required for shells: emit only this lab's notebook")
     parser.add_argument("--output", type=Path, required=True, help="New or empty local output folder")
     args = parser.parse_args()
+    if args.mode == "shells" and not args.stage:
+        parser.error("--stage is required for shells; create only the current lab's notebook")
+    if args.mode != "shells" and args.stage:
+        parser.error("--stage is only supported for shells")
     if args.output.exists() and any(args.output.iterdir()):
         parser.error("--output must be a new or empty folder; existing artifacts are not overwritten")
     if args.mode == "shells" and not args.lakehouse_id:
@@ -209,7 +219,7 @@ def main():
             "definition": envelope(content, "pipeline-content.json"),
         })
     else:
-        for stage in STAGES:
+        for stage in (args.stage,):
             content = notebook(stage, args.workspace_id, args.lakehouse_id)
             write_new(args.output / f"{NAMES[stage]}.ipynb", content)
             write_new(args.output / f"{NAMES[stage]}.request.json", {

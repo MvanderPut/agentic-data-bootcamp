@@ -45,13 +45,33 @@ You need the tools from the **Agentic AI Foundations** session. Check them with:
 | Fabric workspace on a capacity (F2 or larger) | provided by the bootcamp: the **Fabric workspace** on your dashboard, on your own F2 |
 | Power BI Pro (or a Power BI trial) | creating semantic models and reports needs it, also on large capacities; your lab account's Microsoft 365 E5 licence includes it |
 | GitHub Copilot CLI | `npm install -g @github/copilot`, then `copilot` and `/login` with the GitHub account that holds the Copilot seat your organizers arranged |
-| Azure CLI and Fabric CLI | `az login --tenant <lab tenant>` and `uv tool install ms-fabric-cli`, then `fab auth login` |
+| Azure CLI and Fabric CLI | `uv tool install ms-fabric-cli`, then `az login --use-device-code` and `fab auth login --azure-cli`, which reuses the Azure CLI sign-in |
 | Power BI report CLI | `npm install -g @microsoft/powerbi-report-authoring-cli` |
 | Node.js 22 or 24 LTS, Python 3.10+ | for the CLIs and the scripts |
 
 Sign in to every tool with your **lab account**, not your company account.
 
 Open a terminal in this lab's folder, `labs/02-agentic-ai-for-analysts`, from the extracted Student ZIP of the bootcamp. You don't install any Copilot plugins yourself: the lab folder tells Copilot to use the tested version of the Fabric skills here (`.github/copilot/settings.json`), without changing your other projects. Copilot reads those settings from the root of a Git repository, so if you cloned the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp) instead, copy this folder out of the clone first (for example `cp -R labs/02-agentic-ai-for-analysts ~/agentic-ai-for-analysts`) and work in the copy.
+
+**In a GitHub Codespace** (recommended: every tool in the table is preinstalled) the same applies, because a codespace is a clone:
+
+1. On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select **Code** > **Codespaces** > **Create codespace on main** and wait until the setup finishes.
+2. In its terminal, copy this lab's folder out of the clone and open the copy:
+
+   ```bash
+   cp -R /workspaces/agentic-data-bootcamp/labs/02-agentic-ai-for-analysts ~/agentic-ai-for-analysts
+   code -r ~/agentic-ai-for-analysts
+   ```
+
+3. Open a new terminal (**Terminal** > **New Terminal**) and sign in with your lab account:
+
+   ```bash
+   az login --use-device-code
+   fab auth login --azure-cli
+   ./00-setup/preflight.sh
+   ```
+
+   For `az login`, open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with the lab account; `fab auth login --azure-cli` reuses that sign-in. Then continue with Challenge 0 in this terminal.
 
 ## Challenge 0: Bootstrap your data
 
@@ -178,7 +198,7 @@ When you are done: `./scripts/cleanup.sh` removes the lab items from your worksp
 
 | Symptom | Fix |
 |---|---|
-| `You are not signed in to Fabric` | `fab auth login` with your lab account |
+| `You are not signed in to Fabric` | `az login --use-device-code` with your lab account, then `fab auth login --azure-cli` |
 | The bootstrap or a model refresh fails because the capacity is paused or inactive | Your F2 is paused outside sessions. Your organizers activate it for the session; try again then |
 | Copilot doesn't use the Fabric skills | start `copilot --allow-all` in the lab folder and choose **Yes, and remember this folder**; `./00-setup/preflight.sh` checks it |
 | Copilot asks before every command | type `/allow-all` (see Challenge 1) |

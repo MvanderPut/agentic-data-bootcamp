@@ -2,71 +2,63 @@
 
 **[Home](../Readme.md)** - [Next Challenge](challenge-02.md)
 
-> All materials, including the prompts ([`prompt.txt`](../resources/prompt.txt)) and the constitution ([`copilot-instructions.md`](../resources/copilot-instructions.md)), are in `labs/06-cosmosdb-agentic-ai` of the Student ZIP and on GitHub at [Natethebuilder/agentic-data-bootcamp](https://github.com/Natethebuilder/agentic-data-bootcamp/tree/main/labs/06-cosmosdb-agentic-ai).
-
 ## Goal
 
-Set up VS Code with GitHub Copilot, agree on the guardrails in the constitution and verify that you can reach your own Cosmos DB account and Foundry model endpoint with your Entra identity.
+Set up VS Code with GitHub Copilot, agree on the guardrails in the constitution and verify that you can reach your own Cosmos DB account and Foundry model endpoint with your Entra identity. All materials are in the lab folder `labs/06-cosmosdb-agentic-ai` of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp/tree/main/labs/06-cosmosdb-agentic-ai) and the Student ZIP.
+
+We recommend running this lab in a GitHub Codespace: it runs in your browser, with GitHub Copilot, Live Server and the Azure CLI preinstalled, so you install nothing.
+
+1. On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select **Code** > **Codespaces** > **Create codespace on main** and wait for setup to finish.
+2. Select **File** > **Open Folder…**, enter `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/` and select **OK**. Copilot reads the constitution in `.github` only when this lab folder is open.
+3. Open a terminal (**Terminal** > **New Terminal**). You sign in there in prompt 02 with `az login --use-device-code`: open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with the lab account from your dashboard.
+
+Without a Codespace, open the same lab folder from the Student ZIP in Visual Studio Code on your own machine, with GitHub Copilot and the Azure CLI installed. The steps below prepare your Visual Studio Code.
+
+## Prepare Visual Studio Code
+
+### 1. Install Live Server
+
+The chat app runs in your browser and needs a local web server. In a Codespace, Live Server is preinstalled, so you can skip the command below. Otherwise, install the Live Server extension (`ritwickdey.LiveServer`) from the terminal:
+
+```text
+code --install-extension ritwickdey.LiveServer
+```
+
+Check that it works: right-click `bootcamp_chatapp/helloworld.html` and choose **Open with Live Server**. Installing the extension does not start the server. In a Codespace, if no browser tab opens, open port 5500 from the **Ports** tab (**Open in Browser**) and go to `bootcamp_chatapp/helloworld.html`.
+
+### 2. Fill in the connection settings
+
+In `bootcamp_chatapp/connection.txt`, set `COSMOS_ENDPOINT` and `FOUNDRY_ENDPOINT` to the `CosmosEndpoint` and `FoundryEndpoint` values from your lab dashboard (they replace `<<hash during bootcamp>>` and `<<your number>>`). Check that `COSMOS_DATABASE`, `CHAT_DEPLOYMENT` and `EMBEDDING_DEPLOYMENT` match `CosmosDatabase`, `ChatDeploymentName` and `EmbeddingDeploymentName` on the dashboard.
 
 ## Prompts
 
-Complete 00a yourself, then paste the remaining prompts from [prompt.txt](../resources/prompt.txt) into Copilot one at a time. Replace dashboard placeholders before sending.
-
-### Prepare VS Code (00a-00d)
-
-```text
-00a. Create new folder bootcamp-cosmosdb, open folder in Visual Studio Code and open GHCP chat
-```
-
-```text
-00b. Create new folder .github and download the constitution from https://raw.githubusercontent.com/Natethebuilder/agentic-data-bootcamp/main/labs/06-cosmosdb-agentic-ai/resources/copilot-instructions.md. Save it as .github/copilot-instructions.md in the workspace.
-```
-
-The same file is in `labs/06-cosmosdb-agentic-ai/resources` of the Student ZIP if you prefer to copy it yourself.
-
-```text
-00c. Install the extension "Live Server" (Ritwick Dey, ritwickdey.LiveServer) via the Extensions view, or run code --install-extension ritwickdey.LiveServer.
-```
-
-```text
-00d. Fill in the values from your lab dashboard. They are used in all remaining steps:
-COSMOS_ENDPOINT = "https://cosmosdb-<<hash during bootcamp>>-<<your number>>.documents.azure.com:443/"
-COSMOS_DATABASE = "cosmosbc"
-FOUNDRY_ENDPOINT = "https://foundry-<<hash during bootcamp>>-<<your number>>.services.ai.azure.com"
-CHAT_DEPLOYMENT = "gpt-5.4-mini"
-```
-
-Use the full `CosmosEndpoint` and `FoundryEndpoint` URLs from your dashboard, not account names. `FOUNDRY_ENDPOINT` is the base URL without a trailing slash or `/openai` suffix. Reuse these endpoints, `COSMOS_DATABASE` and `CHAT_DEPLOYMENT` in all remaining challenges.
-
-### Agree and sign in (01-02)
+### Agree and sign in (prompts 01-02)
 
 ```text
 01. Read the constitution in folder .github. Discuss its main choices and trade-offs with me. Don't deploy anything yet.
 ```
 
-Accept the [constitution](../resources/copilot-instructions.md) before building anything. Use only the lab account from your dashboard: sign in to the Azure CLI with it yourself (`az login`) when Copilot asks, and never paste its password into the chat.
-
 ```text
-02. Ask me to sign in to the Azure CLI myself with my lab account (az login). Never ask for, show or store my password. In the remaining of the hackathon, this account will be used to authenticate to Azure and the Foundry and Cosmos DB endpoints. Don't output other users in the chat.
+02. Prompt me to sign in to Azure myself with my lab account, using az login --use-device-code in the terminal. For the rest of the hackathon, use only this account to authenticate to Azure and to the Foundry and Cosmos DB endpoints. Don't output other users in the chat. Never ask for, save or print my password.
 ```
 
-### Check connectivity (03-04)
+### Check connectivity (prompts 03-04)
 
 ```text
-03. Check for connectivity to Cosmos DB endpoint <COSMOS_ENDPOINT from 00d> and db name "<COSMOS_DATABASE from 00d>". List all containers in database.
+03. Check for connectivity to the Cosmos DB endpoint and database name (COSMOS_ENDPOINT and COSMOS_DATABASE) in connection.txt. Use the Entra token with audience https://cosmos.azure.com. List all containers in the database.
 ```
 
 ```text
-04. Check for connectivity to Foundry endpoint <FOUNDRY_ENDPOINT from 00d> by asking what is the capital of France using model deployment "<CHAT_DEPLOYMENT from 00d>". Use the Entra token with audience https://cognitiveservices.azure.com
+04. Check for connectivity to the Foundry endpoint (FOUNDRY_ENDPOINT) in connection.txt by asking what is the capital of France using the model deployment CHAT_DEPLOYMENT from connection.txt. Use the Entra token with audience https://cognitiveservices.azure.com
 ```
 
 On 401/403, retry at most once, then stop and ask. Do not switch identities.
 
 ## Success criteria
 
-* The constitution is installed and accepted, and Live Server is installed.
+* The constitution is present in `.github` and discussed, and Live Server is installed.
 * Copilot lists the containers `chats`, `products` and `test` in your database.
-* Copilot gets the answer Paris from `gpt-5.4-mini` through your Foundry endpoint.
+* Copilot gets the answer Paris from your chat model (`CHAT_DEPLOYMENT`, `gpt-5.4-mini`) through your Foundry endpoint.
 * Only your lab account was used; no credentials were exposed or committed.
 
 ## Learning resources

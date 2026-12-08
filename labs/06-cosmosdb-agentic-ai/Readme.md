@@ -4,14 +4,15 @@
 > Cosmos DB and Foundry accounts; your lab dashboard shows their values. They bill only what you use, so
 > this lab is available whenever you want to work on it.
 
-Build **Summit & Spoke**, an outdoor and bike store website with an AI gear expert, in Visual Studio Code with GitHub Copilot. You don't write the code yourself: you steer Copilot with two files.
+Build **Summit & Spoke**, an outdoor and bike store website with an AI gear expert, in Visual Studio Code with GitHub Copilot. You don't write the code yourself: you steer Copilot with two things, the **constitution** and the **prompts** in the challenges.
 
-![Example bike store website with winter vibe](resources/bikeshop_website_example_winter.png)
+![Example bike store website with winter vibe](images/bikeshop_website_example_winter.png)
 
-| File | Purpose |
+| Item | Purpose |
 |---|---|
-| [`resources/copilot-instructions.md`](resources/copilot-instructions.md) | The **constitution**: guardrails Copilot follows in every chat (plain HTML/CSS/JS, no backend, protect credentials, one step at a time). |
-| [`resources/prompt.txt`](resources/prompt.txt) | The **prompts**: numbered steps you paste into Copilot chat one at a time. |
+| [`.github/copilot-instructions.md`](.github/copilot-instructions.md) | The **constitution**: guardrails Copilot follows in every chat (plain HTML/CSS/JS, no backend, protect credentials, one step at a time). |
+| [`challenges/`](challenges/challenge-01.md) | The **prompts**: numbered steps you paste into Copilot chat one at a time. |
+| [`bootcamp_chatapp/`](bootcamp_chatapp) | Your working folder: it starts with `connection.txt`, `helloworld.html` and `products.sample.json`, and Copilot builds the app in it. |
 
 ## What you build
 
@@ -22,40 +23,42 @@ Build **Summit & Spoke**, an outdoor and bike store website with an AI gear expe
 
 ## Prerequisites
 
-- Visual Studio Code with GitHub Copilot (agent mode) and the Live Server extension (`ritwickdey.LiveServer`).
-- The lab account on your lab dashboard. In step 02 you sign in to the Azure CLI with it yourself (`az login`); never paste its password into the chat.
-- The Azure CLI, which Copilot uses to get your Entra tokens.
-- The values from your lab dashboard (none are secrets), which you fill in at step 00d:
+- A GitHub Codespace of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp) (recommended; it runs in your browser, with GitHub Copilot, Live Server and the Azure CLI preinstalled), or Visual Studio Code on your own machine with GitHub Copilot (agent mode), the Live Server extension (`ritwickdey.LiveServer`) and the Azure CLI.
+- The lab account on your lab dashboard. In prompt 02 you sign in to the Azure CLI with it yourself (`az login --use-device-code`); never paste its password into the chat.
+- The values from your lab dashboard (none are secrets), which you fill in `bootcamp_chatapp/connection.txt`:
 
 | Dashboard value | Used for |
 |---|---|
 | `CosmosEndpoint`, `CosmosDatabase` | `COSMOS_ENDPOINT` and `COSMOS_DATABASE`: chat history and products (containers `chats`, `products`, `test`) |
 | `FoundryEndpoint` | `FOUNDRY_ENDPOINT`: model base URL, without a trailing slash or `/openai` suffix |
 | `ChatDeploymentName` | `CHAT_DEPLOYMENT`: the chat model deployment, `gpt-5.4-mini` |
+| `EmbeddingDeploymentName` | `EMBEDDING_DEPLOYMENT`: the embeddings model deployment, `text-embedding-3-small` |
 
-Models are `gpt-5.4-mini` and `text-embedding-3-small` (1536 dimensions). Access is Entra only, with no keys; RBAC can take a few minutes to propagate.
+Models are `gpt-5.4-mini` (`CHAT_DEPLOYMENT`) and `text-embedding-3-small` (`EMBEDDING_DEPLOYMENT`, 1536 dimensions). Access is Entra only, with no keys; RBAC can take a few minutes to propagate.
 
 The original lab used `gpt-4.1-mini`, which Microsoft now lists as Deprecated (no longer available to new customers). The bootcamp deploys `gpt-5.4-mini` instead, and the constitution calls it through the version-free v1 API.
 
-## Challenges and solutions
+## Challenges
 
-| Challenge | Solution (spoiler warning) |
-|---|---|
-| [1 - Connect to Cosmos DB and Foundry](challenges/challenge-01.md) **<- Start here** | [Solution 1](walkthrough/solution-01.md) |
-| [2 - Build the chat app](challenges/challenge-02.md) | [Solution 2](walkthrough/solution-02.md) |
-| [3 - Build the product store with RAG](challenges/challenge-03.md) | [Solution 3](walkthrough/solution-03.md) |
-| [4 - Make it look like a real store](challenges/challenge-04.md) | [Solution 4](walkthrough/solution-04.md) |
+| Challenge |
+|---|
+| [1 - Connect to Cosmos DB and Foundry](challenges/challenge-01.md) **<- Start here** |
+| [2 - Build the chat app](challenges/challenge-02.md) |
+| [3 - Build the product store with RAG](challenges/challenge-03.md) |
+| [4 - Make it look like a real store](challenges/challenge-04.md) |
 
 ## How to run
 
-1. Open this folder in VS Code and open Copilot chat (or start from a new `bootcamp-cosmosdb` folder as in prompts 00a-00b).
+1. Open this lab folder in VS Code (**File** > **Open Folder…**; in a Codespace enter `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/`) and open Copilot chat. Copilot reads the constitution in `.github` only when this folder is open.
 2. Paste the prompts one by one and check each result before the next.
-3. Open `chatapp/index.html` with Live Server (right-click, **Open with Live Server**).
+3. Open `bootcamp_chatapp/index.html` with Live Server (right-click, **Open with Live Server**). Live Server is not started by installing it, and the app should run through it rather than `file://`, because browsers block a `file://` page from loading the app's own files.
 
 ## Good to know
 
-- Everything runs locally in the browser; nothing is deployed to Azure.
-- Access tokens are short-lived and kept in a git-ignored file (`chatapp/config.local.js`). Never commit credentials.
+- Everything runs in the browser, locally or in a GitHub Codespace; nothing is deployed to Azure.
+- Your Cosmos DB account accepts browser calls from any address, so the app works the same locally and in a Codespace, in VS Code in the browser or on the desktop. Every call still needs your Entra token, because the account has no keys.
+- Sign in with `az login --use-device-code`, because the browser sign-in cannot redirect back to a Codespace. Open https://microsoft.com/devicelogin in a private browser window and use your lab account, not your work account.
+- Access tokens are short-lived and kept in a git-ignored file (`bootcamp_chatapp/config.local.js`). Never commit credentials. Live Server serves that file, so in a Codespace keep port 5500 private (the default) and never make it public.
 - Direct browser access to Azure services is fine for this bootcamp, but it is not a production architecture.
 
-Adapted from [agentic-ai-bootcamp-cosmosdb](https://github.com/Natethebuilder/agentic-ai-bootcamp-cosmosdb), written by René Bremer.
+Adapted from [agentic-ai-bootcamp-cosmosdb](https://github.com/rebremer/agentic-ai-bootcamp-cosmosdb), written by René Bremer.
