@@ -16,7 +16,7 @@ Build **Cosmos Copilot**, a simple chat app that:
 
 - Use plain HTML, CSS, and JavaScript.
 - Do not add a backend, framework, package manager, or build step.
-- Run the app with VS Code Live Server on port 5500, locally or in a GitHub Codespace (VS Code in the browser or on the desktop). The Cosmos DB account accepts browser calls from any address. Do not start any other web server (Python, Node, etc.), and never make the Codespace port public: Live Server also serves `config.local.js`, which holds access tokens. If Live Server cannot be started from the chat, ask the user to open `index.html` with Live Server and give the URL.
+- Run the app locally, or in a GitHub Codespace, with VS Code Live Server (in a Codespace the page opens on the forwarded port 5500). The Cosmos DB account accepts browser calls from any address. Do not start any other web server (Python, Node, etc.), and never make the Codespace port public: Live Server also serves `config.local.js`, which holds access tokens. If Live Server cannot be started from the chat, ask the user to open `index.html` with Live Server and give the URL.
 - Build only what the current hackathon step requests.
 
 These constraints are intentional: the hackathon focuses on prompting, AI integration, Cosmos DB, and RAG rather than application scaffolding.
@@ -39,7 +39,7 @@ Do not implement later features early.
 - Use only the hackathon identity given in prompt 02 for all Azure actions (CLI, REST, and tools). Never output other accounts in the chat.
 - Before any Azure action, verify the active identity. Do not use other accounts, tenants, or subscriptions cached on the machine, even to search for resources.
 - If a resource isn't reachable as the hackathon user, stop and ask. Don't switch identities or look elsewhere.
-- Never ask for, display or store a password or Temporary Access Pass. When sign-in is required, ask the participant to run `az login --use-device-code` in the terminal with their lab account themselves.
+- Ask for a Temporary Access Pass only when sign-in is required; never save it.
 - Render user, model, and product text safely as text, not as HTML.
 
 Direct browser access to Azure services is allowed only for this controlled hackathon environment. It is not the recommended production architecture.
