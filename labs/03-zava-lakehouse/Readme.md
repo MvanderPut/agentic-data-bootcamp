@@ -1,158 +1,117 @@
 # Zava Lakehouse Bootcamp
 
-**Build a Microsoft Fabric lakehouse with AI: 15-minute introduction +
-45-minute hands-on lab.**
+> **In the Agentic Data Bootcamp** this is Lab 03, and it is self-guided: the story below is your introduction, then work through the challenges at your own pace. Lab 00 already gave you your own **Fabric workspace** on your own **F2 capacity** (see your lab dashboard), where you are a **Contributor**, so you create no workspace or capacity. Labs 02 and 04 use the same workspace: this lab creates only its own items (`lh_bootcamp`, `nb_bootcamp_*`, `pl_bootcamp_build` and, in the optional challenges, `osmos_*`, `sm_bootcamp_sales` and `rpt_bootcamp_sales`) and leaves theirs alone. Your organizers activate your capacity for the session; it is paused otherwise.
 
-> **In the Agentic Data Bootcamp** this whole MicroHack is **Lab 03**; its Labs 1-6
-> below are its challenges. It is self-guided: read the introduction, then work
-> through the challenges in your own workspace. Your organizers activate your
-> Fabric capacity for the session.
+Build a Microsoft Fabric lakehouse with GitHub Copilot: a 15-minute introduction and 45 minutes hands-on.
 
-- [MicroHack introduction](#microhack-introduction)
-- [MicroHack context](#microhack-context)
-- [Objectives](#objectives)
-- [General prerequisites](#general-prerequisites)
-- [How the session runs](#how-the-session-runs)
-- [Challenges](#challenges)
-- [Solutions - Spoiler warning](#solutions---spoiler-warning)
+You don't write the code yourself. You describe each step in plain language, GitHub Copilot proposes a plan and writes the code, you approve it, Fabric runs it, and built-in checks confirm the result.
 
-## MicroHack introduction
+![Winter illustration of Chloe moving from Utrecht (Plus) to Amsterdam (Premium), carrying her indoor planter.](assets/chloe-winter-move.png)
 
-*Agentic* means Copilot can plan, write code and use tools for an approved step.
-No prior experience is needed. **You decide;
-Copilot assists; Fabric executes; fixed checks test the result.**
+## The story: Chloe moved, but her purchase didn't
 
-### The story: the customer moved; the sale didn't
+Zava is a DIY store chain with shops in Rotterdam and Antwerp. Customers buy in the store, on the web or in the app, and they earn loyalty rewards at three levels: **Standard**, **Plus** and **Premium**.
 
-On 11 October, Chloe (`C003`) places order `O1003`: Utrecht / Plus rewards.
-On 2 November, she moves: Amsterdam / Premium rewards. **Who is Chloe now,
-and who was she when she bought?** Her current profile changes; October's
-sale stays linked to Utrecht / Plus.
-Customer reward levels are **Standard, Plus and Premium**.
+**Meet Chloe.** On 11 October she lives in Utrecht and is a Plus member. That day she orders an indoor planter in the Zava app (order O1003). On 2 November she moves to Amsterdam and upgrades to Premium.
 
-## MicroHack context
+Now two colleagues each ask a question about Chloe:
 
-**Lab goal:** keep the source, preserve dated customer versions and report
-sales without rewriting history. Bronze keeps the source; Silver keeps the
-versions; Gold matches the sale to its customer-at-purchase; materialized lake
-views (MLVs) serve checked results.
+- **Customer service:** "Where do we send Chloe's next catalog?" The answer is **Amsterdam, Premium**, because they need to know who she is *now*.
+- **Marketing:** "Did our Plus members in Utrecht buy more in October?" Chloe's planter has to count as a **Utrecht, Plus** sale, because they need to know who she was *when she bought*.
 
-**Build first, then introduce change.** Labs 1-3 and the first MLV run use
-only the initial snapshot: Chloe is still Utrecht / Plus. Only Lab 4 lands
-the November file and runs the pipeline. Afterward her current profile is
-Amsterdam / Premium; O1003 still points to Utrecht / Plus.
+Both answers are right. They're just about different moments in time.
 
-## Objectives
+**What goes wrong without history.** Many systems simply overwrite Chloe's profile when she moves. As soon as the new address is loaded, her October purchase looks like an Amsterdam, Premium sale. Utrecht's October numbers quietly drop, even though nobody touched a single order. When reports change after the fact like this, people stop trusting them.
 
-After completing this MicroHack you will be able to:
+**What you build instead.** You build a lakehouse in Microsoft Fabric. It keeps every version of a customer, each with the dates it was valid, and it links every sale to the version that was valid on the day of the purchase. The core lakehouse has three layers, with lake views as an optional extra:
 
-- Land immutable source files in Bronze tables that keep raw values, audit
-  columns and a Change Data Feed.
-- Build Silver from the Bronze change feed and keep dated customer versions
-  (SCD2) with surrogate keys.
-- Build a Gold star from the Silver change feed that links each sale to the
-  customer version valid at purchase.
-- Serve reconciled results with materialized lake views, and carry one change
-  batch through every layer with a single pipeline run.
-- Work with Copilot agentically: review its plan, write set and checks, and
-  approve one step at a time.
+| Layer | In plain words | Chloe's example |
+|---|---|---|
+| **Bronze** | Keep the receipts: store every file exactly as it arrived. | The original customer list and the November change file, untouched |
+| **Silver** | Keep a dated address book: never cross anything out; close the old page and start a new one. | "Utrecht, Plus, until 2 Nov" and "Amsterdam, Premium, from 2 Nov" |
+| **Gold** | Match each sale to the right page of the address book. | Order O1003 points to "Utrecht, Plus" |
+| **Lake views (optional)** | Stored query results you can refresh, with built-in quality rules. | Daily sales, and a list of current customers |
 
-## General prerequisites
+When the November file arrives, one pipeline carries the change through Bronze, Silver and Gold. Each layer only processes what changed since its last run, like a bookmark that remembers where it stopped reading. You can add lake views afterwards; they aren't needed to answer either question about Chloe.
 
-The MicroHack lab automation prepares each participant before the session.
-Your dashboard lists:
+**The finish line**
 
-- your lab account, for Fabric and Azure sign-in;
-- **Fabric workspace** and **Fabric workspace URL**: your own workspace, shared
-  with the bootcamp's Labs 02 and 04 (it may hold their items; leave them alone);
-- **Fabric capacity**, **Fabric capacity SKU** and **Fabric capacity region**:
-  the dedicated, Active F2 assigned to that workspace;
-- **Fabric workspace role**: Contributor, enough to create and run every lab
-  item. Organizers administer the capacity.
+| Question | Before the move | After the move |
+|---|---|---|
+| Where does Chloe live now? | Utrecht, Plus | **Amsterdam, Premium** |
+| Who was Chloe when she ordered O1003? | Utrecht, Plus | **Utrecht, Plus** (unchanged) |
+| Customer versions kept | 6 | 8 |
+| Current customers | 6 | 6 (Guus joins, Bram leaves) |
+| Sales: lines / units / net | 9 / 16 / 516.73 | 9 / 16 / 516.73 |
 
-GitHub Copilot is not on the dashboard: your organizers arrange a Copilot seat
-for you separately. Sign in to Copilot CLI with the GitHub account that holds
-it, and use the lab account for `az login` and Fabric.
+The sales total stays the same. The move changes who Chloe is today, not what she bought.
 
-Work in **this lab's folder**, `labs/03-zava-lakehouse`, from the extracted
-Student ZIP or a clone of the bootcamp repository, and start Copilot there, not
-in the bootcamp root: Copilot reads `.github/copilot-instructions.md`, `specs/`,
-`data/` and the scripts in `labs/bootcamp/` from that folder.
+**Why this matters beyond Zava.** The same problem appears whenever something you report on changes over time, like a customer's region, an employee's department, a product's category or an account's sales rep.
 
-```powershell
-git clone https://github.com/Natethebuilder/agentic-data-bootcamp.git
-cd agentic-data-bootcamp/labs/03-zava-lakehouse
-```
-
-Complete [pre-work](labs/bootcamp/pre-work.md): tools, clone, sign-in,
-access, **where to type** and a glossary. Start with your assigned workspace,
-**without Lab 03 items**, on a dedicated active F2. Create nothing and do not warm Spark.
-If you get blocked during the labs, use [repair and recovery](labs/bootcamp/recovery.md).
-
-## How the session runs
-
-Open Challenge 1 (Lab 1) beside Copilot in this lab's folder.
-Paste its setup prompt with your workspace name. Approve
-[setup](labs/bootcamp/setup.md), then use the separate Bronze prompt.
-Copilot reads the [spec](specs/bootcamp-lakehouse.spec.md) and the
-guardrails in `.github/copilot-instructions.md`; you review its plan.
-
-### Follow the labs in order
-
-Use **one Copilot conversation, one prompt at a time**. Ask what it will
-read, change and check before replying `approve`, `change: <what>` or `stop`.
-Approval permits only the displayed step. Code approval saves and runs one
-notebook; if submission is unavailable, use manual **Run all** instead,
-never both. Keep fixed cells unchanged. A running job or generated code is
-not a PASS; wait for your own actual output before continuing.
-
-| Minutes | Lab | Build | Definition of done |
-|---|---|---|---|
-| 0-15 | Introduction | Follow Chloe's order | Explain why history matters. |
-| 15–28 | 1. Setup + Bronze | Preserve the source and original customer row | Setup verified; Bronze PASS, audit intact; counts 6/4/2/7/9. |
-| 28–35 | 2. Silver + SCD2 | Build history handling; load six initial versions | Silver PASS; unique keys, CDF and five watermarks. |
-| 35–43 | 3. Gold from CDF | Link O1003 to the version valid at purchase | Gold PASS; 9 facts, 16 units, 516.73 net; keys resolve. |
-| 43–60 | 4. MLVs + changes | Apply the batch and check current versus historical answers | MLVs reconcile; pipeline passes without rewriting O1003's history. |
-
-Use one Spark workload at a time; run the pipeline only **after all four checks pass**.
-
-Lab N is Challenge N. After Lab 4, the Finish page wraps up the live session:
-explain the two answers and stop at session minute 60. Labs 5 and 6 are
-optional and run after the session.
-
-Keep source files immutable. Use only your confirmed workspace and lakehouse;
-change no capacity or permissions. Never paste credentials into prompts or
-commit credentials or environment-specific IDs.
+> Don't mix them up: Standard, Plus and Premium are Zava's loyalty levels. Bronze, Silver and Gold are the lakehouse layers.
 
 ## Challenges
 
-- [Challenge 1 - Lab 1: create the lakehouse and Bronze](challenges/challenge-01.md) **<- Start here**
-- [Challenge 2 - Lab 2: Silver from the Bronze change feed](challenges/challenge-02.md)
-- [Challenge 3 - Lab 3: Gold from the Silver change feed](challenges/challenge-03.md)
-- [Challenge 4 - Lab 4: Materialized lake views and the change batch](challenges/challenge-04.md)
-- [Challenge 5 - Lab 5: Project Osmos](challenges/challenge-05.md) (optional, after the session)
-- [Challenge 6 - Lab 6: Semantic model and Fabric IQ](challenges/challenge-06.md) (optional, after the session)
-- [Finish](challenges/finish.md)
+| # | Challenge | Time | What you build |
+|---|---|---|---|
+| 00 | [Get ready](challenges/challenge-00.md) ⬅️ Start here | Before the session | Tools (or a Codespace), sign-in and an access check |
+| 01 | [Create the lakehouse and Bronze](challenges/challenge-01.md) | 13 min | `lh_bootcamp`, the starter files and the Bronze notebook |
+| 02 | [Silver: keep every customer version](challenges/challenge-02.md) | 7 min | The Silver notebook with customer history |
+| 03 | [Gold: link each sale to the right customer version](challenges/challenge-03.md) | 8 min | The Gold star schema |
+| 04 | [Chloe moves: the pipeline and the November change](challenges/challenge-04.md) | 17 min | The three-step pipeline and Chloe's move |
+| 05 | [Optional: Materialized lake views](challenges/challenge-05.md) | When time allows | Two views over Silver with built-in quality rules |
+| 06 | [Optional: Project Osmos](challenges/challenge-06.md) | When time allows | A separate lakehouse, three notebooks and a pipeline that applies Chloe's move |
+| 07 | [Optional: Semantic model and Fabric IQ](challenges/challenge-07.md) | When time allows | A semantic model you can ask questions |
 
-## Solutions - Spoiler warning
+After Challenge 04, choose any optional challenge. They don't depend on each other. They also need your capacity, so do them if time remains in the session, or later while your organizers have your capacity active.
 
-Walkthroughs: expected check output, decision moments, common failures and
-recovery. Use them to check your work or when you are stuck.
+## What you need
 
-- [Solution 1 - Lab 1: create the lakehouse and Bronze](./walkthrough/challenge-01/solution-01.md)
-- [Solution 2 - Lab 2: Silver from the Bronze change feed](./walkthrough/challenge-02/solution-02.md)
-- [Solution 3 - Lab 3: Gold from the Silver change feed](./walkthrough/challenge-03/solution-03.md)
-- [Solution 4 - Lab 4: Materialized lake views and the change batch](./walkthrough/challenge-04/solution-04.md)
-- [Solution 5 - Lab 5: Project Osmos](./walkthrough/challenge-05/solution-05.md)
-- [Solution 6 - Lab 6: Semantic model and Fabric IQ](./walkthrough/challenge-06/solution-06.md)
+- A browser for a GitHub Codespace (recommended: every tool is preinstalled), or a Windows or macOS laptop where you can install tools.
+- The GitHub account that holds the Copilot seat your organizers arranged. Use it for Copilot, not your lab account.
+- Your **lab account** and the name of your **Fabric workspace**, both on your lab dashboard. Lab 00 created that workspace on your own F2 capacity; it may already hold items from Labs 02 and 04.
 
-## For organizers
+Challenge 00 sets up the rest: open this lab's folder in a Codespace (or on your laptop), sign in to Azure with `az login --use-device-code` and start Copilot.
 
-The bootcamp's Lab 00 automation ([`labautomation/`](../../labautomation/README.md)
-in the bootcamp repository) gives every participant their own Fabric workspace
-on a dedicated F2 capacity, with several participants per Azure subscription,
-and keeps the capacity paused until you activate it. Its README covers tenant
-settings, licenses, quota, cost, activation and cleanup. The folder is not
-published to participants or coaches.
+## How each challenge works
 
-Adapted from [lakehouse-fabric-winter-bootcamp-labs](https://github.com/Natethebuilder/lakehouse-fabric-winter-bootcamp-labs).
+1. **Paste a prompt.** Copy one numbered prompt from the challenge page into Copilot.
+2. **Copilot shows only a plan.** It says in plain words what it will read, create or change, and how you'll check it. Notebook code goes in the notebook, not the chat or console. Then it waits.
+3. **You reply.** Use one of the three replies below.
+4. **You run it in Fabric.** Copilot gives you a link. Once the previous layer has passed, open the notebook and select **Run all**.
+5. **You check the PASS lines.** They appear under the last cell of the notebook.
+
+| Reply | What happens |
+|---|---|
+| `approve` | Copilot does exactly what the plan says, then stops. |
+| `change: <what>` | Copilot updates the plan and shows it again. |
+| `stop` | Copilot does nothing and waits for your next prompt. |
+
+In the optional Osmos challenge, one approval also covers its notebook runs, change-file upload and pipeline run.
+
+## Good to know
+
+- Work only in your own workspace, and leave the items from Labs 02 and 04 in it alone.
+- Never paste passwords, temporary access passes or tokens into the chat.
+- Paste one prompt at a time and wait for Copilot to finish.
+- While a notebook runs, you can ask Copilot to prepare and save the next one. Wait for the previous notebook's PASS lines before running it.
+- The first Spark start can take a few minutes. Later notebooks reuse the same session, so they start right away. The pipeline in Challenge 04 starts fresh compute; allow several minutes.
+- Your capacity is paused outside the sessions. Falling behind is fine: finish the remaining challenges later, while your organizers have your capacity active.
+
+## If something goes wrong
+
+| What you see | What it means | What to do |
+|---|---|---|
+| `copilot`, `az` or `git` not found | A tool is missing, or the terminal wasn't restarted | Reopen the terminal and repeat the install step. In a Codespace, wait until its setup has finished, then open a new terminal |
+| `fabric-skills` missing from `copilot plugin list` | The plugin isn't installed | Repeat the two `copilot plugin` commands from Challenge 00 |
+| The `az login` browser sign-in doesn't come back, or `az login` finds no subscription | A Codespace can't receive a browser sign-in; or the account has no Azure subscription to list | Sign in with `az login --use-device-code`; if it finds no subscription, use `az login --use-device-code --allow-no-subscriptions` |
+| Copilot can't find your workspace | Wrong account, organization or name | Run `az account show`, sign in again with `az login --use-device-code` and your lab account, and check the workspace name on your dashboard |
+| Fabric says the capacity is paused or not active | Your organizers haven't activated it yet; it's paused outside the sessions | Wait for your session to start; if it stays paused, contact your organizers |
+| The first Spark start takes a few minutes | Fabric is starting compute | Normal once; later notebooks reuse the same session |
+| `TooManyRequestsForCapacity`, HTTP 430 or 429 | The capacity is busy | Wait a minute, then select **Run all** again |
+| A cell turns red with `AssertionError` | A built-in check found a difference | Paste into Copilot: "The last cell of <notebook> failed with: <error>. Explain it in plain words and propose a fix." Reply `approve`, then select **Run all** again. Never edit the check cells |
+| Another red cell, such as `PATH_NOT_FOUND` or `UNRESOLVED_COLUMN` | A known Spark SQL pitfall; Copilot knows the fix | Paste the error into Copilot and ask for a fix |
+| A pipeline step is red | That notebook's check failed | Open the step, paste the error into Copilot, approve the fix, and run the pipeline again |
+| Chloe still shows as Utrecht after the move | The SQL analytics endpoint hasn't synced yet | Select **Refresh** in the SQL analytics endpoint and ask again |
+
+Adapted from [fabric-winter-bootcamp-labs](https://github.com/anezami/fabric-winter-bootcamp-labs), written by Arash Nezami.

@@ -16,11 +16,13 @@ shared and read-only for you, so nothing you try can break them.
 
 ## Actions
 
-Download and extract the Student ZIP, then follow the
-[participant guide](../labs/05-db-ai-engineering/docs/participant-guide.md) at
+Follow the [participant guide](../labs/05-db-ai-engineering/docs/participant-guide.md) at
 `labs/05-db-ai-engineering/docs/participant-guide.md`
 ([online](https://github.com/Natethebuilder/agentic-data-bootcamp/blob/main/labs/05-db-ai-engineering/docs/participant-guide.md)).
-Open the `labs/05-db-ai-engineering` folder in VS Code.
+Recommended: create a GitHub Codespace on main (tools preinstalled) and open the folder
+`/workspaces/agentic-data-bootcamp/labs/05-db-ai-engineering/` with **File** > **Open Folder…**;
+or open the `labs/05-db-ai-engineering` folder from the extracted Student ZIP in VS Code. Then sign in
+with `az login --use-device-code` and your lab account.
 
 * Step 1, monitor: find the resource under pressure in Database Hub or the Azure portal metrics.
 * Step 2, investigate and optimize: choose Track A (SQL), B (PostgreSQL) or C (Cosmos DB).

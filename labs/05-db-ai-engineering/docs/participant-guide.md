@@ -17,6 +17,14 @@ SQL Database wakes up by itself on your first login, which can take a minute.
 
 ## Before the session (15 minutes)
 
+**Quickest: a GitHub Codespace.** On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp),
+select **Code** > **Codespaces** > **Create codespace on main** and wait until the setup finishes. Then
+select **File** > **Open Folder…**, enter `/workspaces/agentic-data-bootcamp/labs/05-db-ai-engineering/`
+and select **OK**. The extensions, the Azure CLI, GitHub Copilot CLI and the Python packages for the
+proof script are preinstalled, so skip the steps below.
+
+**Or set up your own computer:**
+
 1. Install [VS Code](https://code.visualstudio.com/) with these extensions: GitHub Copilot Chat,
    SQL Server (mssql), PostgreSQL, Azure Cosmos DB and Azure Resources. Opening this lab's folder in
    VS Code offers them automatically.
@@ -27,13 +35,14 @@ SQL Database wakes up by itself on your first login, which can take a minute.
    bootcamp, or from a clone of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp).
    Open the lab folder itself, not the bootcamp root, so VS Code and Copilot use this lab's settings.
 
-Sign in to GitHub Copilot with your own GitHub account, the one your organizers enabled.
+Sign in to GitHub Copilot with your own GitHub account, the one your organizers enabled. Create the codespace with that account too.
 
 ## Sign in to the lab
 
 Use the **lab account** shown on your lab dashboard (user name and password), not your company account.
 
-1. **Azure CLI:** `az login --tenant <tenant-id>`, then sign in with the lab account.
+1. **Azure CLI:** in a terminal in this lab's folder, run `az login --use-device-code`. Open
+   https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with the lab account.
 2. **Database Hub:** open [Database Hub](https://powerbi.com/workloads/fdh/databaseHub) in a private
    browser window and sign in with the lab account. Accept the free Fabric licence if you're asked.
 3. **VS Code:** when an extension asks you to sign in to Azure or Microsoft Entra ID, choose the lab account.
@@ -109,7 +118,7 @@ dashboard's **Lab 05 Cosmos DB endpoint**, database `checkout`.
 2. Run `02-tuned-container.sql` against `orders_tuned`, which has a composite index. Did the charge change?
 3. Ask Copilot why the composite index isn't used, then run `03-rewritten-order-by.sql` against `orders_tuned`.
 4. Compare with `04-single-partition.sql`: what does a partition key filter change?
-5. Prove it: `python cosmosdb/measure.py` (after `python -m pip install -r workload/requirements.txt`)
+5. Prove it: `python cosmosdb/measure.py` (on your own computer, first run `python -m pip install -r workload/requirements.txt`; a codespace has these packages)
    shows the RU for every variant and checks that the rewrite returns the same 20 orders.
 
 ## Step 3. Verify (10 minutes)

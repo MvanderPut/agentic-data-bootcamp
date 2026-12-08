@@ -36,13 +36,15 @@ The values the labs ask for are on your dashboard:
 
 ## Actions
 
-* Download and extract the Student ZIP, or clone the
-  [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp). Each lab is a folder
-  under `labs/`.
+* Get the lab files. Recommended: on the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select
+  **Code** > **Codespaces** > **Create codespace on main**. The codespace has every lab's tools preinstalled; for each session, select
+  **File** > **Open Folder…** and open that lab's folder, for example
+  `/workspaces/agentic-data-bootcamp/labs/05-db-ai-engineering/`. Alternatively, download and extract
+  the Student ZIP or clone the repository. Each lab is a folder under `labs/`.
 * Open your **Fabric workspace URL** in a private browser window and sign in with your lab account.
   The workspace may be empty or hold items from labs you already did.
-* Optional: `az login --tenant <tenant-id>` with your lab account. You see one subscription, with
-  read-only access to your own resource group.
+* Optional: in a terminal, run `az login --use-device-code` (open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with your lab account). You see one subscription, with read-only access to your own
+  resource group.
 
 ## Success criteria
 

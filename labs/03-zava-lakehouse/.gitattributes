@@ -1,0 +1,2 @@
+# Keep the starter CSVs byte-identical: setup checks their size and SHA-256.
+data/**/*.csv -text

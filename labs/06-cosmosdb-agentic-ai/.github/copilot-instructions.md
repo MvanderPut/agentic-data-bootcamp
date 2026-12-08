@@ -10,13 +10,13 @@ Build **Cosmos Copilot**, a simple chat app that:
 - uses a Microsoft Foundry embeddings model and LLM model that is exposed via Foundry endpoints;
 - uses Azure Cosmos DB for chat history and product vector search;
 - supports follow-up questions with retrieval-augmented generation (RAG).
-- the solution shall be built locally in a new chatapp folder. Nothing is deployed to Azure, this constitution lives in ./.github/copilot-instructions.md
+- the solution shall be built locally in the bootcamp_chatapp folder. Nothing is deployed to Azure, this constitution lives in ./.github/copilot-instructions.md
 
 ## 2. Keep it simple
 
 - Use plain HTML, CSS, and JavaScript.
 - Do not add a backend, framework, package manager, or build step.
-- Run the app locally with VS Code Live Server. Do not start any other web server (Python, Node, etc.). If Live Server cannot be started from the chat, ask the user to open `index.html` with Live Server and give the URL.
+- Run the app locally, or in a GitHub Codespace opened in VS Code desktop, with VS Code Live Server on port 5500. The Cosmos DB account accepts browser calls only from `http://localhost:5500` and `http://127.0.0.1:5500`, so the page must open on one of those addresses (in a Codespace, VS Code desktop forwards port 5500 to `localhost:5500`; a `*.app.github.dev` address is blocked by CORS). Do not start any other web server (Python, Node, etc.). If Live Server cannot be started from the chat, ask the user to open `index.html` with Live Server and give the URL.
 - Build only what the current hackathon step requests.
 
 These constraints are intentional: the hackathon focuses on prompting, AI integration, Cosmos DB, and RAG rather than application scaffolding.
@@ -36,10 +36,10 @@ Do not implement later features early.
 
 - Never hardcode, display, log, or commit credentials.
 - Keep local configuration and tokens in git-ignored files.
-- Use only the hackathon identity given in step 02 for all Azure actions (CLI, REST, and tools). Never output other accounts in the chat.
+- Use only the hackathon identity given in prompt 02 for all Azure actions (CLI, REST, and tools). Never output other accounts in the chat.
 - Before any Azure action, verify the active identity. Do not use other accounts, tenants, or subscriptions cached on the machine, even to search for resources.
 - If a resource isn't reachable as the hackathon user, stop and ask. Don't switch identities or look elsewhere.
-- Never ask for, display or store a password or Temporary Access Pass. When sign-in is required, ask the participant to run `az login` with their lab account themselves.
+- Never ask for, display or store a password or Temporary Access Pass. When sign-in is required, ask the participant to run `az login --use-device-code` in the terminal with their lab account themselves.
 - Render user, model, and product text safely as text, not as HTML.
 
 Direct browser access to Azure services is allowed only for this controlled hackathon environment. It is not the recommended production architecture.
@@ -74,10 +74,10 @@ A step is done when:
 
 ## 8. How to connect
 
-Reuse `COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `FOUNDRY_ENDPOINT` and `CHAT_DEPLOYMENT` from step 00d for all remaining steps. Both endpoint values are full HTTPS URLs, not account names. Audiences come from the prompts. Use the hackathon identity's Entra token only; no keys.
+Endpoints, database and deployment names come from `connection.txt`. Both endpoint values are full HTTPS URLs, not account names. Use the hackathon identity's Entra token only; no keys.
 
-- **Cosmos DB:** use `COSMOS_ENDPOINT` (dashboard `CosmosEndpoint`) and database `COSMOS_DATABASE` (dashboard `CosmosDatabase`). Token with `az account get-access-token --resource https://cosmos.azure.com`. REST header: `Authorization: type=aad&ver=1.0&sig=<token>` (URL-encoded), plus `x-ms-version: 2018-12-31` and `x-ms-date`. Containers are pre-created; this identity can read and write data but cannot create containers.
-- **Foundry (Azure OpenAI):** use `FOUNDRY_ENDPOINT` (dashboard `FoundryEndpoint`), the base URL without a trailing slash or `/openai` suffix. Token with `az account get-access-token --resource https://cognitiveservices.azure.com`, sent as `Authorization: Bearer <token>`. No API key. Use the v1 API, which needs no `api-version`: call `POST <FOUNDRY_ENDPOINT>/openai/v1/chat/completions` with `"model": "<CHAT_DEPLOYMENT>"` in the body, and for embeddings `POST <FOUNDRY_ENDPOINT>/openai/v1/embeddings` with `"model": "<embeddings deployment>"`. The chat deployment is a GPT-5 family model: limit answers with `max_completion_tokens` (not `max_tokens`) and do not send `temperature` or `top_p`.
+- **Cosmos DB:** token with `az account get-access-token --resource https://cosmos.azure.com`. REST header: `Authorization: type=aad&ver=1.0&sig=<token>` (URL-encoded), plus `x-ms-version: 2018-12-31` and `x-ms-date`. The database name is the `COSMOS_DATABASE` value in `connection.txt`. Containers are pre-created; this identity can read and write data but cannot create containers.
+- **Foundry (Azure OpenAI):** use `FOUNDRY_ENDPOINT` from `connection.txt`, the base URL without a trailing slash or `/openai` suffix. Token with `az account get-access-token --resource https://cognitiveservices.azure.com`, sent as `Authorization: Bearer <token>`. No API key. Use the v1 API, which needs no `api-version`: call `POST <FOUNDRY_ENDPOINT>/openai/v1/chat/completions` with `"model": "<CHAT_DEPLOYMENT>"` in the body, and for embeddings `POST <FOUNDRY_ENDPOINT>/openai/v1/embeddings` with `"model": "<EMBEDDING_DEPLOYMENT>"`. The chat deployment is a GPT-5 family model: limit answers with `max_completion_tokens` (not `max_tokens`) and do not send `temperature` or `top_p`.
 - **On 401/403:** retry at most once, then stop and ask. Do not guess audiences, paths, or accounts.
 - **Output:** show only status codes and answers, never tokens. Run commands that may prompt or hang with a timeout.
 

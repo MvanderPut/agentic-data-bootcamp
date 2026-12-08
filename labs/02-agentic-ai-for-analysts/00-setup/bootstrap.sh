@@ -29,7 +29,7 @@ exists() { local out; out=$(fab exists "$1" 2>/dev/null || true); grep -qi "true
 
 command -v fab >/dev/null || { echo "The Fabric CLI (fab) is not installed. Install it with: uv tool install ms-fabric-cli"; exit 1; }
 auth=$(fab auth status 2>&1 || true)
-grep -q "Logged In: True" <<<"$auth" || { echo "You are not signed in to Fabric. Run: fab auth login"; exit 1; }
+grep -q "Logged In: True" <<<"$auth" || { echo "You are not signed in to Fabric. Run: az login --use-device-code, then fab auth login --azure-cli"; exit 1; }
 
 started=$(date +%s)
 

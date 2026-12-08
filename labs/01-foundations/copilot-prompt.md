@@ -75,14 +75,14 @@ When the required CLI tools are installed, verify authentication.
 ### Azure CLI
 Check whether I am logged in.
 
-If needed, authenticate using the appropriate Azure CLI login flow.
+If needed, authenticate using the appropriate Azure CLI login flow. In a GitHub Codespace or another remote or headless environment, ask me to run `az login --use-device-code` myself and to sign in with my lab account.
 
 Verify the authenticated account and active Azure subscription.
 
 ### Fabric CLI
 Check whether I am logged in with the Fabric CLI used by the installed Fabric tooling.
 
-If needed, authenticate.
+If needed, authenticate. In a GitHub Codespace or another remote or headless environment, reuse the Azure CLI sign-in with `fab auth login --azure-cli`.
 
 Verify that authentication succeeded.
 

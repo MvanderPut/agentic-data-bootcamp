@@ -2,8 +2,8 @@
 
 These are hand-authored synthetic Zava DIY retail records. Names and email
 addresses are fictional; addresses use the reserved `example.test` domain.
-All rows are intentionally valid. Lab 1 uploads the five initial files; Lab 4
-uploads the change file. Keep the uploaded files unchanged.
+All rows are intentionally valid. Challenge 01 uploads the five initial
+files; Challenge 04 uploads the change file. Keep the uploaded files unchanged.
 
 | Local file | Rows | OneLake destination |
 |---|---|---|
@@ -22,7 +22,7 @@ is deleted. Each customer has at most one business event in this batch.
 Customer reward levels in `loyalty_tier` are **Standard**, **Plus** and
 **Premium**, not the Bronze, Silver and Gold lakehouse layers. Use both
 customer files from the same repository revision; never replace landed
-files during an in-progress lab.
+files during an in-progress build.
 
 The nine order lines total **16 units and 516.73 net sales**, after rounding
 each line to two decimals. They produce seven date/store/channel groups.

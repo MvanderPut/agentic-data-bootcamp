@@ -1,0 +1,37 @@
+{
+  "name": "Agentic Data Bootcamp",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    },
+    "ghcr.io/devcontainers/features/azure-cli:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/powershell:1": {},
+    "ghcr.io/devcontainers/features/copilot-cli:1": {}
+  },
+  "onCreateCommand": "bash .devcontainer/on-create.sh",
+  "forwardPorts": [5500],
+  "portsAttributes": {
+    "5500": {
+      "label": "Live Server (Lab 06)",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["Readme.md"]
+    },
+    "vscode": {
+      "extensions": [
+        "GitHub.copilot-chat",
+        "ms-python.python",
+        "ms-mssql.mssql",
+        "ms-ossdata.vscode-pgsql",
+        "ms-azuretools.vscode-cosmosdb",
+        "ms-azuretools.vscode-azureresourcegroups",
+        "ritwickdey.LiveServer"
+      ]
+    }
+  }
+}

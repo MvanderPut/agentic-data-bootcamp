@@ -19,6 +19,8 @@ at `labs/01-foundations/README.md`
 ([online](https://github.com/Natethebuilder/agentic-data-bootcamp/blob/main/labs/01-foundations/README.md)):
 
 * Run the Windows installer, or install PowerShell 7, Node.js 24 LTS and Copilot CLI yourself on macOS or Linux.
+  Prefer not to install anything? Follow **Or use a GitHub Codespace** in the lab guide: create a codespace
+  on main, open the `labs/01-foundations` folder and sign in with `az login --use-device-code`.
 * Sign in to Copilot CLI with the GitHub account that holds your Copilot seat.
 * Let Copilot execute the bootcamp's setup prompt and sign in to Azure and Fabric with your lab account.
 

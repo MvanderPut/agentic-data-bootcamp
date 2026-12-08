@@ -36,7 +36,7 @@ function Invoke-Fab {
 function Test-FabPath($path) { return ((& fab exists $path 2>$null) -join "`n") -match "true" }
 
 if (-not (Get-Command fab -ErrorAction SilentlyContinue)) { throw "The Fabric CLI (fab) is not installed. Install it with: uv tool install ms-fabric-cli" }
-if (((& fab auth status 2>&1) -join "`n") -notmatch "Logged In: True") { throw "You are not signed in to Fabric. Run: fab auth login" }
+if (((& fab auth status 2>&1) -join "`n") -notmatch "Logged In: True") { throw "You are not signed in to Fabric. Run: az login --use-device-code, then fab auth login --azure-cli" }
 
 $started = Get-Date
 
