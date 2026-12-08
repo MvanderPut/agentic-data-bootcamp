@@ -26,7 +26,8 @@ Microsoft 365 E5 licence for your lab account, and a GitHub Copilot seat with AI
   terminal, Copilot or VS Code **in that lab's folder**, so the lab's own Copilot instructions apply. In a
   codespace, select **File** > **Open Folder…** and enter, for example,
   `/workspaces/agentic-data-bootcamp/labs/05-db-ai-engineering/`.
-- **Sign in with a device code.** In that folder's terminal, run `az login --use-device-code`, open
+- **Sign in with a device code.** Run `az login --use-device-code` in that folder's terminal, or let
+  Copilot run it from the chat when your lab's prompts ask (Lab 06). Open
   https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with your
   lab account. Each lab page shows when, and which other sign-ins it needs.
 - **Compute runs during sessions.** To save cost, your F2 capacity is paused and the Lab 05

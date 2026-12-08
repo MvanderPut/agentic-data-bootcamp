@@ -4,13 +4,12 @@
 
 ## Goal
 
-Set up VS Code with GitHub Copilot, agree on the guardrails in the constitution and verify that you can reach your own Cosmos DB account and Foundry model endpoint with your Entra identity. All materials are in the lab folder `labs/06-cosmosdb-agentic-ai` of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp/tree/main/labs/06-cosmosdb-agentic-ai) and the Student ZIP.
+Set up VS Code with GitHub Copilot, agree on the guardrails in the constitution and verify that you can reach your own Cosmos DB account and Foundry model endpoint with your Entra identity. All materials are in the lab folder `labs/06-cosmosdb-agentic-ai` of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp/tree/main/labs/06-cosmosdb-agentic-ai) and the Student ZIP. Full code can also be found in https://github.com/rebremer/agentic-ai-bootcamp-cosmosdb.
 
-We recommend running this lab in a GitHub Codespace: it runs in your browser, with GitHub Copilot, Live Server and the Azure CLI preinstalled, so you install nothing.
+We recommend running this hackathon in a GitHub Codespace (Visual Studio Code in your browser), with GitHub Copilot, Live Server and the Azure CLI preinstalled:
 
 1. On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select **Code** > **Codespaces** > **Create codespace on main** and wait for setup to finish.
 2. Select **File** > **Open Folder…**, enter `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/` and select **OK**. Copilot reads the constitution in `.github` only when this lab folder is open.
-3. Open a terminal (**Terminal** > **New Terminal**). You sign in there in prompt 02 with `az login --use-device-code`: open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with the lab account from your dashboard.
 
 Without a Codespace, open the same lab folder from the Student ZIP in Visual Studio Code on your own machine, with GitHub Copilot and the Azure CLI installed. The steps below prepare your Visual Studio Code.
 
@@ -24,7 +23,7 @@ The chat app runs in your browser and needs a local web server. In a Codespace, 
 code --install-extension ritwickdey.LiveServer
 ```
 
-Check that it works: right-click `bootcamp_chatapp/helloworld.html` and choose **Open with Live Server**. Installing the extension does not start the server. In a Codespace, if no browser tab opens, open port 5500 from the **Ports** tab (**Open in Browser**) and go to `bootcamp_chatapp/helloworld.html`.
+Check that it works: open the folder `bootcamp_chatapp`, right-click `helloworld.html` and choose **Open with Live Server**. Installing the extension does not start the server. In a Codespace, if no browser tab opens, open port 5500 from the **Ports** tab (**Open in Browser**) and go to `bootcamp_chatapp/helloworld.html`.
 
 ### 2. Fill in the connection settings
 
@@ -39,7 +38,7 @@ In `bootcamp_chatapp/connection.txt`, set `COSMOS_ENDPOINT` and `FOUNDRY_ENDPOIN
 ```
 
 ```text
-02. Prompt me to sign in to Azure myself with my lab account, using az login --use-device-code in the terminal. For the rest of the hackathon, use only this account to authenticate to Azure and to the Foundry and Cosmos DB endpoints. Don't output other users in the chat. Never ask for, save or print my password.
+02. Prompt me to sign in to Azure with the hackathon account and the TAP key, using az login --use-device-code. For the rest of the hackathon, use only this account to authenticate to Azure and to the Foundry and Cosmos DB endpoints. Don't output other users in the chat. Never save the TAP key nor print the TAP key in the chat.
 ```
 
 ### Check connectivity (prompts 03-04)
@@ -58,8 +57,8 @@ On 401/403, retry at most once, then stop and ask. Do not switch identities.
 
 * The constitution is present in `.github` and discussed, and Live Server is installed.
 * Copilot lists the containers `chats`, `products` and `test` in your database.
-* Copilot gets the answer Paris from your chat model (`CHAT_DEPLOYMENT`, `gpt-5.4-mini`) through your Foundry endpoint.
-* Only your lab account was used; no credentials were exposed or committed.
+* Copilot gets the answer Paris from your chat model (`CHAT_DEPLOYMENT`) through your Foundry endpoint.
+* Only the hackathon identity was used; no credentials were exposed or committed.
 
 ## Learning resources
 

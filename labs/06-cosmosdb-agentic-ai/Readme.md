@@ -16,7 +16,7 @@ Build **Summit & Spoke**, an outdoor and bike store website with an AI gear expe
 
 ## What you build
 
-1. **Connect:** sign in with your lab account and reach your Cosmos DB account and Foundry model endpoint.
+1. **Connect:** sign in with your hackathon account and reach your Cosmos DB account and Foundry model endpoint.
 2. **Chat:** a mock chat, then a live chat with history stored in Cosmos DB.
 3. **Product store:** vectorize `products.sample.json` into Cosmos DB and ask catalog questions with RAG.
 4. **Polish:** make it look like a real outdoor and bike store, with a winter vibe.
@@ -24,7 +24,7 @@ Build **Summit & Spoke**, an outdoor and bike store website with an AI gear expe
 ## Prerequisites
 
 - A GitHub Codespace of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp) (recommended; it runs in your browser, with GitHub Copilot, Live Server and the Azure CLI preinstalled), or Visual Studio Code on your own machine with GitHub Copilot (agent mode), the Live Server extension (`ritwickdey.LiveServer`) and the Azure CLI.
-- The lab account on your lab dashboard. In prompt 02 you sign in to the Azure CLI with it yourself (`az login --use-device-code`); never paste its password into the chat.
+- The hackathon account and Temporary Access Pass from your lab dashboard.
 - The values from your lab dashboard (none are secrets), which you fill in `bootcamp_chatapp/connection.txt`:
 
 | Dashboard value | Used for |
@@ -56,8 +56,8 @@ The original lab used `gpt-4.1-mini`, which Microsoft now lists as Deprecated (n
 ## Good to know
 
 - Everything runs in the browser, locally or in a GitHub Codespace; nothing is deployed to Azure.
+- In a Codespace, Live Server runs in the container and VS Code forwards port 5500. Open the forwarded URL (`https://<codespace>-5500.app.github.dev`) from the **Ports** tab, and sign in with `az login --use-device-code`, because the browser sign-in cannot redirect back to a Codespace. In prompt 02, Copilot starts this sign-in from the chat: open https://microsoft.com/devicelogin in a private browser window, enter the code it shows and sign in with your hackathon account and Temporary Access Pass, not your work account.
 - Your Cosmos DB account accepts browser calls from any address, so the app works the same locally and in a Codespace, in VS Code in the browser or on the desktop. Every call still needs your Entra token, because the account has no keys.
-- Sign in with `az login --use-device-code`, because the browser sign-in cannot redirect back to a Codespace. Open https://microsoft.com/devicelogin in a private browser window and use your lab account, not your work account.
 - Access tokens are short-lived and kept in a git-ignored file (`bootcamp_chatapp/config.local.js`). Never commit credentials. Live Server serves that file, so in a Codespace keep port 5500 private (the default) and never make it public.
 - Direct browser access to Azure services is fine for this bootcamp, but it is not a production architecture.
 
