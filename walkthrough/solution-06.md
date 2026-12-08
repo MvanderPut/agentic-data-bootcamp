@@ -12,8 +12,6 @@ result in its success criteria:
 
 Common issues:
 
-* **CORS errors in the browser:** the page is not on `http://localhost:5500` or `http://127.0.0.1:5500`.
-  Open it through Live Server, not `file://`; in a Codespace, use VS Code desktop and check the **Ports**
-  tab shows `localhost:5500`.
+* **CORS or loading errors in the browser:** open the page through Live Server, not `file://`.
 * **401 or 403:** sign in again with `az login --use-device-code` and your lab account; new role
   assignments can take a few minutes to propagate.

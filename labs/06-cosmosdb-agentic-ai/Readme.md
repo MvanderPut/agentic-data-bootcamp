@@ -23,7 +23,7 @@ Build **Summit & Spoke**, an outdoor and bike store website with an AI gear expe
 
 ## Prerequisites
 
-- A GitHub Codespace of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp) opened in Visual Studio Code desktop (recommended; GitHub Copilot, Live Server and the Azure CLI are preinstalled), or Visual Studio Code on your own machine with GitHub Copilot (agent mode), the Live Server extension (`ritwickdey.LiveServer`) and the Azure CLI.
+- A GitHub Codespace of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp) (recommended; it runs in your browser, with GitHub Copilot, Live Server and the Azure CLI preinstalled), or Visual Studio Code on your own machine with GitHub Copilot (agent mode), the Live Server extension (`ritwickdey.LiveServer`) and the Azure CLI.
 - The lab account on your lab dashboard. In prompt 02 you sign in to the Azure CLI with it yourself (`az login --use-device-code`); never paste its password into the chat.
 - The values from your lab dashboard (none are secrets), which you fill in `bootcamp_chatapp/connection.txt`:
 
@@ -51,14 +51,14 @@ The original lab used `gpt-4.1-mini`, which Microsoft now lists as Deprecated (n
 
 1. Open this lab folder in VS Code (**File** > **Open Folder…**; in a Codespace enter `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/`) and open Copilot chat. Copilot reads the constitution in `.github` only when this folder is open.
 2. Paste the prompts one by one and check each result before the next.
-3. Open `bootcamp_chatapp/index.html` with Live Server (right-click, **Open with Live Server**). Live Server is not started by installing it, and the app should run through it rather than `file://`, because browsers block calls from `file://` pages to the Azure endpoints (CORS).
+3. Open `bootcamp_chatapp/index.html` with Live Server (right-click, **Open with Live Server**). Live Server is not started by installing it, and the app should run through it rather than `file://`, because browsers block a `file://` page from loading the app's own files.
 
 ## Good to know
 
 - Everything runs in the browser, locally or in a GitHub Codespace; nothing is deployed to Azure.
-- Your Cosmos DB account accepts browser calls only from `http://localhost:5500` and `http://127.0.0.1:5500`. In a Codespace, open it in **VS Code desktop** (Command Palette: **Codespaces: Open in VS Code Desktop**): VS Code then forwards Live Server's port 5500 to `localhost:5500` on your machine. Check that the **Ports** tab shows `localhost:5500` as the forwarded address of port 5500; if it shows another port, close whatever uses port 5500 on your machine (for example a local Live Server) and set it back with **Change Local Address Port** on that row. VS Code in the browser uses a `https://<codespace>-5500.app.github.dev` address instead, which Cosmos DB blocks.
+- Your Cosmos DB account accepts browser calls from any address, so the app works the same locally and in a Codespace, in VS Code in the browser or on the desktop. Every call still needs your Entra token, because the account has no keys.
 - Sign in with `az login --use-device-code`, because the browser sign-in cannot redirect back to a Codespace. Open https://microsoft.com/devicelogin in a private browser window and use your lab account, not your work account.
-- Access tokens are short-lived and kept in a git-ignored file (`bootcamp_chatapp/config.local.js`). Never commit credentials.
+- Access tokens are short-lived and kept in a git-ignored file (`bootcamp_chatapp/config.local.js`). Never commit credentials. Live Server serves that file, so in a Codespace keep port 5500 private (the default) and never make it public.
 - Direct browser access to Azure services is fine for this bootcamp, but it is not a production architecture.
 
 Adapted from [agentic-ai-bootcamp-cosmosdb](https://github.com/rebremer/agentic-ai-bootcamp-cosmosdb), written by René Bremer.

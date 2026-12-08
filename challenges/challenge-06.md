@@ -17,12 +17,11 @@ Any time. Your Cosmos DB and Foundry accounts are pay-per-use and need no activa
 
 Open a GitHub Codespace (recommended: every tool is preinstalled): on the
 [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp) select **Code** →
-**Codespaces** → **Create codespace on main**, then open it in **VS Code desktop** (Command Palette:
-**Codespaces: Open in VS Code Desktop**), because your Cosmos DB account accepts browser calls only from
-`localhost:5500`. Open the folder `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/`
-(**File** → **Open Folder…**); you sign in to Azure in its terminal with `az login --use-device-code` and
-your lab account when prompt 02 asks. On your own machine, download and extract the Student ZIP instead
-and open the same lab folder in VS Code. Then open the [lab overview](../labs/06-cosmosdb-agentic-ai/Readme.md)
+**Codespaces** → **Create codespace on main** and open the folder
+`/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/` (**File** → **Open Folder…**); you sign
+in to Azure in its terminal with `az login --use-device-code` and your lab account when prompt 02 asks.
+On your own machine, download and extract the Student ZIP instead and open the same lab folder in VS Code.
+Then open the [lab overview](../labs/06-cosmosdb-agentic-ai/Readme.md)
 ([online](https://github.com/Natethebuilder/agentic-data-bootcamp/blob/main/labs/06-cosmosdb-agentic-ai/Readme.md))
 and work through its challenges:
 

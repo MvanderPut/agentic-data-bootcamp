@@ -6,12 +6,11 @@
 
 Set up VS Code with GitHub Copilot, agree on the guardrails in the constitution and verify that you can reach your own Cosmos DB account and Foundry model endpoint with your Entra identity. All materials are in the lab folder `labs/06-cosmosdb-agentic-ai` of the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp/tree/main/labs/06-cosmosdb-agentic-ai) and the Student ZIP.
 
-We recommend running this lab in a GitHub Codespace, which has GitHub Copilot, Live Server and the Azure CLI preinstalled:
+We recommend running this lab in a GitHub Codespace: it runs in your browser, with GitHub Copilot, Live Server and the Azure CLI preinstalled, so you install nothing.
 
 1. On the [bootcamp repository](https://github.com/Natethebuilder/agentic-data-bootcamp), select **Code** > **Codespaces** > **Create codespace on main** and wait for setup to finish.
-2. Open the codespace in Visual Studio Code desktop: open the Command Palette (`F1`) and run **Codespaces: Open in VS Code Desktop**. Your Cosmos DB account accepts browser calls only from `http://localhost:5500` and `http://127.0.0.1:5500`, the address VS Code desktop forwards Live Server to; VS Code in the browser uses a `*.app.github.dev` address that Cosmos DB blocks.
-3. Select **File** > **Open Folder…**, enter `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/` and select **OK**. Copilot reads the constitution in `.github` only when this lab folder is open.
-4. Open a terminal (**Terminal** > **New Terminal**). You sign in there in prompt 02 with `az login --use-device-code`: open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with the lab account from your dashboard.
+2. Select **File** > **Open Folder…**, enter `/workspaces/agentic-data-bootcamp/labs/06-cosmosdb-agentic-ai/` and select **OK**. Copilot reads the constitution in `.github` only when this lab folder is open.
+3. Open a terminal (**Terminal** > **New Terminal**). You sign in there in prompt 02 with `az login --use-device-code`: open https://microsoft.com/devicelogin in a private browser window, enter the code and sign in with the lab account from your dashboard.
 
 Without a Codespace, open the same lab folder from the Student ZIP in Visual Studio Code on your own machine, with GitHub Copilot and the Azure CLI installed. The steps below prepare your Visual Studio Code.
 
@@ -25,7 +24,7 @@ The chat app runs in your browser and needs a local web server. In a Codespace, 
 code --install-extension ritwickdey.LiveServer
 ```
 
-Check that it works: right-click `bootcamp_chatapp/helloworld.html` and choose **Open with Live Server**. Installing the extension does not start the server. The page must open on `http://127.0.0.1:5500` or `http://localhost:5500`; in a Codespace, open it from the **Ports** tab (port 5500) if no browser opens.
+Check that it works: right-click `bootcamp_chatapp/helloworld.html` and choose **Open with Live Server**. Installing the extension does not start the server. In a Codespace, if no browser tab opens, open port 5500 from the **Ports** tab (**Open in Browser**) and go to `bootcamp_chatapp/helloworld.html`.
 
 ### 2. Fill in the connection settings
 

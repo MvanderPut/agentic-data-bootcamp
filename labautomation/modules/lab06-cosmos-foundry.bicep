@@ -59,12 +59,12 @@ param embeddingModel modelDeployment = {
 @maxValue(4096)
 param embeddingDimensions int = 1536
 
+// Cosmos DB has no subdomain wildcards, so * covers localhost and every GitHub Codespaces address
+// (https://<codespace>-5500.app.github.dev) for VS Code in the browser. Local auth is disabled, so every call
+// still needs an Entra token.
 @description('Browser origins allowed by Cosmos DB. CORS is not an authorization boundary.')
 @minLength(1)
-param corsOrigins string[] = [
-  'http://localhost:5500'
-  'http://127.0.0.1:5500'
-]
+param corsOrigins string[] = ['*']
 
 @description('Additional resource tags.')
 param tags object = {}
